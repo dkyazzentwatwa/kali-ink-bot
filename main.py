@@ -247,7 +247,7 @@ class Inkling:
                     {"type": "stats"},
                     {"type": "quote"},
                     {"type": "faces"},
-                    {"type": "progression"},
+                    {"type": "hunting"},
                 ])
             )
             print(f"    Screen saver enabled (idle: {screensaver_config.get('idle_timeout_minutes', 5)}m)")
@@ -256,7 +256,6 @@ class Inkling:
 
         # Register mood change callback to update display
         self.personality.on_mood_change(self._on_mood_change)
-        self.personality.on_level_up(self._on_level_up)
 
         # Task Manager
         print("  - Initializing task manager...")
@@ -410,12 +409,6 @@ class Inkling:
     def _on_mood_change(self, old_mood, new_mood) -> None:
         """Handle mood changes."""
         print(f"[Mood] {old_mood.value} -> {new_mood.value}")
-
-    def _on_level_up(self, old_level: int, new_level: int) -> None:
-        """Handle level up events."""
-        from core.progression import LevelCalculator
-        level_name = LevelCalculator.level_name(new_level)
-        print(f"[Level Up!] {old_level} -> {new_level} ({level_name})")
 
     async def _on_heartbeat_message(self, message: str, face: str) -> None:
         """Handle spontaneous messages from heartbeat."""

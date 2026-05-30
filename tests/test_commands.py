@@ -50,8 +50,13 @@ def test_get_commands_by_category():
     # Verify some specific commands are in correct categories
     info_commands = [c.name for c in categories["info"]]
     assert "help" in info_commands
-    assert "level" in info_commands
     assert "stats" in info_commands
+
+    # WiFi hunting category exists with the core hunt commands
+    assert "wifi" in categories
+    wifi_commands = [c.name for c in categories["wifi"]]
+    assert "wifi-hunt" in wifi_commands
+    assert "handshakes" in wifi_commands
 
     task_commands = [c.name for c in categories["tasks"]]
     assert "tasks" in task_commands
@@ -67,8 +72,11 @@ def test_command_count():
     assert "help" in command_names
     assert "mood" in command_names
     assert "stats" in command_names
-    assert "level" in command_names
-    assert "prestige" in command_names
+
+    # WiFi hunting commands
+    assert "wifi-hunt" in command_names
+    assert "wifi-capture" in command_names
+    assert "handshakes" in command_names
 
     # System commands
     assert "system" in command_names

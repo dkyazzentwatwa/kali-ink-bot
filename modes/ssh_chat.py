@@ -19,7 +19,6 @@ from core.commands import COMMANDS, get_command, get_commands_by_category
 from core.tasks import TaskManager, Task, TaskStatus, Priority
 from core.memory import MemoryStore
 from core.focus import FocusManager
-from core.progression import XPSource
 from core.shell_utils import run_bash_command
 from core.kali_tools import KaliToolManager
 from core.pentest_db import PentestDB, Target, ScanRecord, Vulnerability, Scope, Severity, ScanType
@@ -345,14 +344,6 @@ class SSHChatMode:
         print(f"Tokens remaining: {stats['tokens_remaining']}")
         print(f"Providers: {', '.join(stats['providers'])}")
 
-    async def cmd_level(self) -> None:
-        """Show level and progression."""
-        self._print_progression()
-
-    async def cmd_prestige(self) -> None:
-        """Handle prestige reset."""
-        await self._handle_prestige()
-
     async def cmd_bash(self, args: str = "") -> None:
         """Run a shell command."""
         if not self._allow_bash:
@@ -478,10 +469,6 @@ class SSHChatMode:
         """Show personality traits."""
         self._print_traits()
 
-    async def cmd_energy(self) -> None:
-        """Show energy level."""
-        self._print_energy()
-
     async def cmd_history(self) -> None:
         """Show conversation history."""
         self._print_history()
@@ -582,23 +569,6 @@ class SSHChatMode:
         print(f"  Empathy:      [{bar(traits.empathy)}] {traits.empathy:.0%}")
         print(f"  Independence: [{bar(traits.independence)}] {traits.independence:.0%}")
 
-    def _print_energy(self) -> None:
-        """Print energy level with visual bar and mood context."""
-        energy = self.personality.energy
-        bar_filled = int(energy * 10)
-        bar = "█" * bar_filled + "░" * (10 - bar_filled)
-
-        mood = self.personality.mood.current.value
-        intensity = self.personality.mood.intensity
-        mood_color = Colors.mood_color(mood)
-
-        print(f"\n{Colors.BOLD}Energy Level{Colors.RESET}")
-        print(f"  [{bar}] {energy:.0%}")
-        print(f"  Mood: {mood_color}{mood.title()}{Colors.RESET} (intensity: {intensity:.0%})")
-        print(f"  Mood base energy: {self.personality.mood.current.energy:.0%}")
-        print()
-        print(f"{Colors.DIM}Tip: Play commands (/walk, /dance, /exercise) boost energy!{Colors.RESET}")
-
     def _print_history(self) -> None:
         """Print recent conversation messages."""
         if not self.brain._messages:
@@ -658,12 +628,8 @@ class SSHChatMode:
             # Success!
             self.personality.on_success(0.5)
 
-            # Award XP based on chat quality
-            xp_awarded = self.personality.on_interaction(
-                positive=True,
-                chat_quality=result.chat_quality,
-                user_message=message
-            )
+            # Nudge mood from the interaction
+            self.personality.on_interaction(positive=True, user_message=message)
 
             # Display response (with pagination for long messages)
             # Check if message needs pagination (> MESSAGE_MAX_LINES)
@@ -698,18 +664,9 @@ class SSHChatMode:
             print(f"\n{Colors.FACE}{face_str}{Colors.RESET} {Colors.BOLD}{self.personality.name}{Colors.RESET}")
             print(f"{mood_color}{result.content}{Colors.RESET}")
 
-            # Show XP feedback if awarded
+            # Token usage feedback
             token_info = f"{result.provider} • {result.tokens_used} tokens"
-            if xp_awarded:
-                xp_info = f"+{xp_awarded} XP"
-                # Check if we're close to leveling up
-                from core.progression import LevelCalculator
-                xp_to_next = LevelCalculator.xp_to_next_level(self.personality.progression.xp)
-                if xp_to_next <= 20:
-                    xp_info += f" ({xp_to_next} to next level!)"
-                print(f"{Colors.DIM}  {token_info} • {Colors.SUCCESS}{xp_info}{Colors.RESET}")
-            else:
-                print(f"{Colors.DIM}  {token_info}{Colors.RESET}")
+            print(f"{Colors.DIM}  {token_info}{Colors.RESET}")
             return True
 
         except QuotaExceededError as e:
@@ -753,95 +710,6 @@ class SSHChatMode:
             print(f"{Colors.SAD}{error_msg}{Colors.RESET}")
             print(f"{Colors.ERROR}  Error: {type(e).__name__}: {e}{Colors.RESET}")
             return False
-
-    def _print_progression(self) -> None:
-        """Print progression stats (XP, level, badges)."""
-        from core.progression import LevelCalculator
-
-        prog = self.personality.progression
-        level_name = LevelCalculator.level_name(prog.level)
-
-        print(f"\n{Colors.BOLD}Progression{Colors.RESET}")
-
-        # Level display
-        level_display = prog.get_display_level()
-        print(f"  {Colors.SUCCESS}{level_display}{Colors.RESET} - {level_name}")
-
-        # XP progress bar
-        xp_progress = LevelCalculator.progress_to_next_level(prog.xp)
-        xp_to_next = LevelCalculator.xp_to_next_level(prog.xp)
-        bar_filled = int(xp_progress * 20)
-        bar = "█" * bar_filled + "░" * (20 - bar_filled)
-
-        print(f"  [{bar}] {xp_progress:.0%}")
-        print(f"  {Colors.DIM}Total XP: {prog.xp}  •  Next level: {xp_to_next} XP{Colors.RESET}")
-
-        # Streak info
-        if prog.current_streak > 0:
-            streak_emoji = "🔥" if prog.current_streak >= 7 else "✨"
-            print(f"  {streak_emoji} {prog.current_streak} day streak")
-
-        # Badges
-        if prog.badges:
-            print(f"\n  {Colors.BOLD}Badges:{Colors.RESET}")
-            for badge_id in prog.badges[:10]:  # Show first 10
-                achievement = prog.achievements.get(badge_id)
-                if achievement:
-                    print(f"    {Colors.SUCCESS}✓{Colors.RESET} {achievement.name} - {achievement.description}")
-
-            if len(prog.badges) > 10:
-                print(f"    {Colors.DIM}... and {len(prog.badges) - 10} more{Colors.RESET}")
-
-        # Prestige info
-        if prog.can_prestige():
-            print(f"\n  {Colors.EXCITED}🌟 You can prestige! Use /prestige to reset at L1 with XP bonus{Colors.RESET}")
-
-    async def _handle_prestige(self) -> None:
-        """Handle prestige reset."""
-        from core.progression import LevelCalculator
-
-        prog = self.personality.progression
-
-        if not prog.can_prestige():
-            print(f"{Colors.ERROR}You must reach Level 25 to prestige.{Colors.RESET}")
-            print(f"Current level: {prog.level}")
-            return
-
-        # Confirm prestige
-        print(f"\n{Colors.EXCITED}Prestige Reset{Colors.RESET}")
-        print(f"This will reset you to Level 1 with a {Colors.SUCCESS}{(prog.prestige + 1) * 2}x XP multiplier{Colors.RESET}.")
-        print(f"Your badges and achievements will be preserved.")
-        print(f"\nType 'yes' to confirm prestige: ", end="")
-
-        try:
-            confirmation = await self._read_input()
-            if confirmation and confirmation.strip().lower() == "yes":
-                old_prestige = prog.prestige
-                if prog.do_prestige():
-                    print(f"\n{Colors.SUCCESS}✨ PRESTIGE {prog.prestige}! ✨{Colors.RESET}")
-                    print(f"You are now Level 1 with {prog.prestige}⭐ prestige stars!")
-
-                    # Update display
-                    await self.display.update(
-                        face="excited",
-                        text=f"✨ PRESTIGE {prog.prestige}! ✨",
-                        mood_text="Legendary",
-                    )
-
-                    # Sync to cloud
-                    if self.api_client:
-                        await self.api_client.sync_progression(
-                            xp=prog.xp,
-                            level=prog.level,
-                            prestige=prog.prestige,
-                            badges=prog.badges,
-                        )
-                else:
-                    print(f"{Colors.ERROR}Prestige failed. You may have already reached max prestige (10).{Colors.RESET}")
-            else:
-                print("Prestige canceled.")
-        except Exception as e:
-            print(f"{Colors.ERROR}Error during prestige: {e}{Colors.RESET}")
 
     def stop(self) -> None:
         """Stop the chat loop."""
@@ -1139,15 +1007,6 @@ class SSHChatMode:
         print(f"\n{Colors.SUCCESS}✓ {celebration}{Colors.RESET}")
         print(f"  {task.title}")
 
-        if result and result.get('xp_awarded'):
-            xp = result['xp_awarded']
-            print(f"\n{Colors.EXCITED}+{xp} XP earned!{Colors.RESET}")
-
-        # Show level up if it happened
-        level = self.personality.progression.level
-        xp_current = self.personality.progression.xp
-        print(f"{Colors.DIM}Level {level} | {xp_current} XP{Colors.RESET}")
-
     async def cmd_cancel(self, args: str = "") -> None:
         """Cancel a task."""
         if not self.task_manager:
@@ -1256,11 +1115,6 @@ class SSHChatMode:
         else:
             color = Colors.INFO
         print(f"  Completion rate: {color}{completion_rate:.0f}%{Colors.RESET}")
-
-        # Show current streak if available
-        level = self.personality.progression.level
-        xp = self.personality.progression.xp
-        print(f"\n{Colors.DIM}Level {level} | {xp} XP from tasks{Colors.RESET}")
 
     # Scheduler Commands
     # ================
@@ -1846,156 +1700,6 @@ class SSHChatMode:
             dev_type = "BLE" if d.ble else "Classic"
             rssi = f"{d.rssi}" if d.rssi else "N/A"
             print(f"{d.address:<18} {name:<20} {dev_class:<12} {dev_type:<6} {rssi}")
-
-    # ================
-    # Play Commands
-    # ================
-
-    async def _play_action(
-        self,
-        action_name: str,
-        emote_text: str,
-        mood: Mood,
-        intensity: float,
-        xp_source: XPSource,
-    ) -> None:
-        """
-        Execute a play action with emoji face animation and rewards.
-
-        Args:
-            action_name: Name of action (e.g., "walk")
-            emote_text: SSH emote text (e.g., "goes for a walk...")
-            mood: Target mood to set
-            intensity: Mood intensity boost
-            xp_source: XP source for reward
-        """
-        from core.ui import ACTION_FACE_SEQUENCES
-
-        # Update interaction time (prevents boredom/sleepy)
-        self.personality._last_interaction = time.time()
-
-        # Print SSH emote
-        print(f"{Colors.EMOTE}*{self.personality.name} {emote_text}*{Colors.RESET}")
-
-        # Get emoji face sequence for this action
-        face_sequence = ACTION_FACE_SEQUENCES.get(
-            action_name,
-            ["(^_^)", "(^_~)", "(^_^)"]  # Default fallback
-        )
-
-        # Show emoji animation on display (if available)
-        # Display each emoji face from the sequence without text
-        if self.display:
-            for i, emoji_face in enumerate(face_sequence):
-                is_last = (i == len(face_sequence) - 1)
-
-                # Show just the emoji face (no text, so face won't hide)
-                await self.display.update(
-                    face="happy",
-                    text="",  # Empty text - face will show
-                    force=True,
-                )
-
-                # Manually render the action face by updating the UI
-                if self.display._ui and self.display._ui.animated_face:
-                    # Temporarily override to show action face
-                    self.display._ui.animated_face._current_action_face = emoji_face
-
-                if not is_last:
-                    await asyncio.sleep(0.8)  # Animation delay between faces
-
-            # Clear action face override when done
-            if self.display._ui and self.display._ui.animated_face:
-                self.display._ui.animated_face._current_action_face = None
-
-        # Boost mood and intensity
-        old_mood = self.personality.mood.current
-        old_intensity = self.personality.mood.intensity
-        self.personality.mood.set_mood(mood, intensity)
-
-        # Award XP
-        xp_amounts = {
-            XPSource.PLAY_WALK: 3,
-            XPSource.PLAY_DANCE: 5,
-            XPSource.PLAY_EXERCISE: 5,
-            XPSource.PLAY_GENERAL: 4,
-            XPSource.PLAY_REST: 2,
-            XPSource.PLAY_PET: 3,
-        }
-        awarded, xp_gained = self.personality.progression.award_xp(
-            xp_source,
-            xp_amounts.get(xp_source, 3)
-        )
-
-        # Show results
-        old_energy = old_mood.energy * old_intensity
-        new_energy = self.personality.energy
-        energy_change = new_energy - old_energy
-
-        if awarded:
-            print(f"{Colors.SUCCESS}+{xp_gained} XP  Energy: {old_energy:.0%} → {new_energy:.0%} ({energy_change:+.0%}){Colors.RESET}")
-        else:
-            print(f"{Colors.DIM}Energy: {old_energy:.0%} → {new_energy:.0%} ({energy_change:+.0%}){Colors.RESET}")
-
-    async def cmd_walk(self) -> None:
-        """Go for a walk."""
-        await self._play_action(
-            action_name="walk",
-            emote_text="goes for a walk around the neighborhood",
-            mood=Mood.CURIOUS,
-            intensity=0.7,
-            xp_source=XPSource.PLAY_WALK,
-        )
-
-    async def cmd_dance(self) -> None:
-        """Dance around."""
-        await self._play_action(
-            action_name="dance",
-            emote_text="dances enthusiastically",
-            mood=Mood.EXCITED,
-            intensity=0.9,
-            xp_source=XPSource.PLAY_DANCE,
-        )
-
-    async def cmd_exercise(self) -> None:
-        """Exercise and stretch."""
-        await self._play_action(
-            action_name="exercise",
-            emote_text="does some stretches and exercises",
-            mood=Mood.HAPPY,
-            intensity=0.8,
-            xp_source=XPSource.PLAY_EXERCISE,
-        )
-
-    async def cmd_play(self) -> None:
-        """Play with a toy."""
-        await self._play_action(
-            action_name="play",
-            emote_text="plays with a toy",
-            mood=Mood.HAPPY,
-            intensity=0.8,
-            xp_source=XPSource.PLAY_GENERAL,
-        )
-
-    async def cmd_pet(self) -> None:
-        """Get petted."""
-        await self._play_action(
-            action_name="pet",
-            emote_text="enjoys being petted",
-            mood=Mood.GRATEFUL,
-            intensity=0.7,
-            xp_source=XPSource.PLAY_PET,
-        )
-
-    async def cmd_rest(self) -> None:
-        """Take a short rest."""
-        await self._play_action(
-            action_name="rest",
-            emote_text="takes a short rest",
-            mood=Mood.COOL,
-            intensity=0.4,
-            xp_source=XPSource.PLAY_REST,
-        )
 
     async def cmd_thoughts(self) -> None:
         """Show recent autonomous thoughts from the thought log."""

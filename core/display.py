@@ -302,12 +302,17 @@ class DisplayManager:
         # Pwnagotchi UI renderer
         self._ui: Optional[PwnagotchiUI] = None
 
-        # Social stats (updated externally)
-        self._dream_count: int = 0
-        self._telegram_count: int = 0
+        # Lifetime chat counter (updated externally)
         self._chat_count: int = 0
-        self._friend_nearby: bool = False
         self._mode: str = "AUTO"
+
+        # WiFi/BT hunting stats (updated externally via set_hunt_stats)
+        self._hunt_channel: int = 0
+        self._hunt_networks: int = 0
+        self._hunt_handshakes: int = 0
+        self._hunt_cracked: int = 0
+        self._hunt_active: bool = False
+        self._hunt_target: Optional[str] = None
 
         # Legacy font settings (for backwards compatibility)
         self._font_face: Optional[ImageFont.FreeTypeFont] = None
@@ -505,20 +510,6 @@ class DisplayManager:
         stats = system_stats.get_all_stats()
         clock_time = system_stats.get_local_time(self.timezone)
 
-        # Get progression data
-        level = 1
-        level_name = "Newborn"
-        xp_progress = 0.0
-        prestige = 0
-
-        if self.personality and hasattr(self.personality, 'progression'):
-            from .progression import LevelCalculator
-            prog = self.personality.progression
-            level = prog.level
-            level_name = LevelCalculator.level_name(level).split()[0]  # "Newborn", "Curious", etc.
-            xp_progress = LevelCalculator.progress_to_next_level(prog.xp)
-            prestige = prog.prestige
-
         # Get WiFi status (non-blocking, fails gracefully)
         wifi_ssid = None
         wifi_signal = 0
@@ -556,14 +547,13 @@ class DisplayManager:
             clock_time=clock_time,
             wifi_ssid=wifi_ssid,
             wifi_signal=wifi_signal,
-            dream_count=self._dream_count,
-            telegram_count=self._telegram_count,
             chat_count=self._chat_count,
-            friend_nearby=self._friend_nearby,
-            level=level,
-            level_name=level_name,
-            xp_progress=xp_progress,
-            prestige=prestige,
+            channel=self._hunt_channel,
+            networks_count=self._hunt_networks,
+            handshakes_count=self._hunt_handshakes,
+            cracked_count=self._hunt_cracked,
+            hunting=self._hunt_active,
+            target=self._hunt_target,
             message=text,
             focus_active=bool(focus_snapshot.get("focus_active"))
             and bool(focus_snapshot.get("takeover_enabled", True)),
@@ -767,23 +757,16 @@ class DisplayManager:
             face = "excited"
             text = ""  # No text - just emoji face
 
-        elif page_type == "progression":
-            # XP and level progress
-            if self.personality and hasattr(self.personality, 'progression'):
-                prog = self.personality.progression
-                from .progression import LevelCalculator
-                xp_to_next = LevelCalculator.xp_to_next_level(prog.xp)
-                progress_pct = int(LevelCalculator.progress_to_next_level(prog.xp) * 100)
-                text = (
-                    f"Level {prog.level}: {LevelCalculator.level_name(prog.level)}\n"
-                    f"Progress: {progress_pct}% to next level\n"
-                    f"XP needed: {xp_to_next}\n"
-                    f"Total XP: {prog.xp}"
-                )
-                face = "motivated"
-            else:
-                text = "Progression system not available"
-                face = "default"
+        elif page_type == "hunting":
+            # WiFi/BT hunting summary
+            text = (
+                f"Networks: {self._hunt_networks}\n"
+                f"Handshakes: {self._hunt_handshakes}\n"
+                f"Cracked: {self._hunt_cracked}"
+            )
+            if self._hunt_channel > 0:
+                text = f"Hunting ch{self._hunt_channel}\n" + text
+            face = "intense" if self._hunt_active else "cool"
 
         else:
             text = f"Unknown page type: {page_type}"
@@ -1071,12 +1054,12 @@ class DisplayManager:
         stats = system_stats.get_all_stats()
         cards.append(f"CPU {stats['cpu']}% | Mem {stats['memory']}% | {stats['temperature']}C")
 
-        # Card 2: Progression
-        if self.personality and hasattr(self.personality, 'progression'):
-            prog = self.personality.progression
-            from .progression import LevelCalculator
-            name = LevelCalculator.level_name(prog.level)
-            cards.append(f"L{prog.level} {name} | {prog.xp} XP | Streak: {prog.current_streak}d")
+        # Card 2: Hunting summary
+        cards.append(
+            f"Nets: {self._hunt_networks} | "
+            f"HS: {self._hunt_handshakes} | "
+            f"Cracked: {self._hunt_cracked}"
+        )
 
         # Card 3: Uptime + refreshes
         cards.append(f"Up: {stats['uptime']} | Refreshes: {self._refresh_count}")
@@ -1217,30 +1200,48 @@ class DisplayManager:
     # Social Stats Management
     # ========================================================================
 
-    def set_social_stats(
-        self,
-        dream_count: Optional[int] = None,
-        telegram_count: Optional[int] = None,
-        chat_count: Optional[int] = None,
-        friend_nearby: Optional[bool] = None,
-    ) -> None:
+    def set_social_stats(self, chat_count: Optional[int] = None) -> None:
         """
-        Update social statistics for display.
+        Update the lifetime chat counter shown on the display.
 
         Args:
-            dream_count: Number of dreams posted
-            telegram_count: Number of unread telegrams
             chat_count: Lifetime chat/conversation count
-            friend_nearby: Whether a friend device is detected nearby
         """
-        if dream_count is not None:
-            self._dream_count = dream_count
-        if telegram_count is not None:
-            self._telegram_count = telegram_count
         if chat_count is not None:
             self._chat_count = chat_count
-        if friend_nearby is not None:
-            self._friend_nearby = friend_nearby
+
+    def set_hunt_stats(
+        self,
+        channel: Optional[int] = None,
+        networks: Optional[int] = None,
+        handshakes: Optional[int] = None,
+        cracked: Optional[int] = None,
+        hunting: Optional[bool] = None,
+        target: Optional[str] = None,
+    ) -> None:
+        """
+        Update WiFi/BT hunting statistics shown on the display footer.
+
+        Args:
+            channel: Current monitor-mode channel (0 = not hunting)
+            networks: Discovered access points
+            handshakes: Captured handshakes/PMKIDs
+            cracked: Cracked keys
+            hunting: Whether the autonomous hunt loop is active
+            target: Current target BSSID/SSID
+        """
+        if channel is not None:
+            self._hunt_channel = channel
+        if networks is not None:
+            self._hunt_networks = networks
+        if handshakes is not None:
+            self._hunt_handshakes = handshakes
+        if cracked is not None:
+            self._hunt_cracked = cracked
+        if hunting is not None:
+            self._hunt_active = hunting
+        if target is not None:
+            self._hunt_target = target
 
     def increment_chat_count(self) -> None:
         """Increment the lifetime chat count by 1."""
@@ -1286,8 +1287,8 @@ class DisplayManager:
         return {
             "refresh_count": self._refresh_count,
             "chat_count": self._chat_count,
-            "dream_count": self._dream_count,
-            "telegram_count": self._telegram_count,
-            "friend_nearby": self._friend_nearby,
+            "hunt_networks": self._hunt_networks,
+            "hunt_handshakes": self._hunt_handshakes,
+            "hunt_cracked": self._hunt_cracked,
             "mode": self._mode,
         }

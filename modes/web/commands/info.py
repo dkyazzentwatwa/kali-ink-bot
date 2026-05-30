@@ -6,15 +6,18 @@ from . import CommandHandler
 
 
 class InfoCommands(CommandHandler):
-    """Handlers for info commands (/help, /mood, /traits, /level, /prestige, /stats)."""
+    """Handlers for info commands (/help, /mood, /traits, /stats)."""
 
     def help(self) -> Dict[str, Any]:
         """Show all available commands."""
         categories = get_commands_by_category()
 
-        response_lines = ["INKLING COMMANDS\n"]
+        response_lines = ["KALI INK BOT COMMANDS\n"]
 
         category_titles = {
+            "wifi": "WiFi Hunting",
+            "bluetooth": "Bluetooth",
+            "pentest": "Pentest Tools",
             "info": "Status & Info",
             "personality": "Personality",
             "tasks": "Task Management",
@@ -22,16 +25,16 @@ class InfoCommands(CommandHandler):
             "system": "System",
             "display": "Display",
             "session": "Session",
-            "play": "Play & Energy",
         }
 
         arg_commands = {
             "face", "ask", "task", "done", "cancel", "delete", "schedule",
-            "bash", "tools", "add", "remove", "alert", "chart", "focus",
+            "bash", "tools", "focus", "scan", "web-scan", "recon", "ports",
+            "mode", "wifi-hunt", "wifi-deauth", "wifi-capture", "bt-scan",
         }
         ordered_categories = [
-            "info", "personality", "tasks", "scheduler", "system", "display",
-            "play", "session",
+            "wifi", "bluetooth", "pentest", "info", "personality", "tasks",
+            "scheduler", "system", "display", "session",
         ]
 
         for cat_key in ordered_categories:
@@ -89,44 +92,6 @@ class InfoCommands(CommandHandler):
 
         return {
             "response": response,
-            "face": self._get_face_str(),
-            "status": self.personality.get_status_line(),
-        }
-
-    def level(self) -> Dict[str, Any]:
-        """Show level and progression."""
-        from core.progression import LevelCalculator
-
-        prog = self.personality.progression
-        level_name = LevelCalculator.level_name(prog.level)
-        level_display = prog.get_display_level()
-
-        xp_progress = LevelCalculator.progress_to_next_level(prog.xp)
-        xp_to_next = LevelCalculator.xp_to_next_level(prog.xp)
-        bar_filled = int(xp_progress * 20)
-        bar = "█" * bar_filled + "░" * (20 - bar_filled)
-
-        response = f"PROGRESSION\n\n{level_display} - {level_name}\n\n"
-        response += f"[{bar}] {xp_progress:.0%}\n"
-        response += f"Total XP: {prog.xp}  •  Next level: {xp_to_next} XP\n"
-
-        if prog.current_streak > 0:
-            streak_emoji = "🔥" if prog.current_streak >= 7 else "✨"
-            response += f"\n{streak_emoji} {prog.current_streak} day streak\n"
-
-        if prog.can_prestige():
-            response += f"\n🌟 You can prestige! (max level reached)"
-
-        return {
-            "response": response,
-            "face": self._get_face_str(),
-            "status": self.personality.get_status_line(),
-        }
-
-    def prestige(self) -> Dict[str, Any]:
-        """Handle prestige (not supported in web mode)."""
-        return {
-            "response": "Prestige requires confirmation. Please use SSH mode:\n  python main.py --mode ssh\n  /prestige",
             "face": self._get_face_str(),
             "status": self.personality.get_status_line(),
         }

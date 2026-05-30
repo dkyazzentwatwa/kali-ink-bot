@@ -33,7 +33,7 @@ display:
       - type: "stats"
       - type: "quote"
       - type: "faces"
-      - type: "progression"
+      - type: "hunting"
 
 personality:
   curiosity: 0.7

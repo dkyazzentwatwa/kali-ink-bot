@@ -38,16 +38,14 @@ def test_battery_in_header():
             clock_time="14:23",
             wifi_ssid="MyWiFi" if i % 2 == 0 else None,  # Alternate WiFi on/off
             wifi_signal=75 if i % 2 == 0 else 0,
-            dream_count=0,
-            telegram_count=0,
             chat_count=3,
-            friend_nearby=False,
-            level=1,
-            level_name="Newborn",
-            xp_progress=0.54,
-            prestige=0,
+            channel=6,
+            networks_count=12,
+            handshakes_count=3,
+            cracked_count=1,
+            hunting=True,
             message="Testing battery display format!",
-            mode="SSH",
+            mode="WIFI",
         )
 
         # Render

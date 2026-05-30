@@ -156,9 +156,6 @@ class TaskCommands(CommandHandler):
         if tags:
             response += f"Tags: #{', #'.join(tags)}\n"
 
-        if result and result.get('xp_awarded'):
-            response += f"\n+{result['xp_awarded']} XP"
-
         return {
             "response": response,
             "face": self._get_face_str(),
@@ -220,15 +217,6 @@ class TaskCommands(CommandHandler):
         # Format celebration
         celebration = result.get('message', 'Task completed!') if result else 'Task completed!'
         response = f"✓ {celebration}\n\n**{task.title}**\n"
-
-        if result and result.get('xp_awarded'):
-            xp = result['xp_awarded']
-            response += f"\n✨ +{xp} XP earned!"
-
-        # Show level info
-        level = self.personality.progression.level
-        xp_current = self.personality.progression.xp
-        response += f"\n\nLevel {level} | {xp_current} XP"
 
         return {
             "response": response,
@@ -345,18 +333,6 @@ class TaskCommands(CommandHandler):
         completion_rate = stats['completion_rate_30d'] * 100
         response += f"\n30-Day Performance:\n"
         response += f"  Completion rate: {completion_rate:.0f}%\n"
-
-        # Level and XP info
-        level = self.personality.progression.level
-        xp = self.personality.progression.xp
-        streak = self.personality.progression.current_streak
-
-        response += f"\nProgression:\n"
-        response += f"  Level {level} | {xp} XP\n"
-
-        if streak > 0:
-            streak_emoji = "🔥" if streak >= 7 else "✨"
-            response += f"  {streak_emoji} {streak} day streak\n"
 
         return {
             "response": response,

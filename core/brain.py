@@ -16,7 +16,6 @@ from typing import Optional, List, Dict, Any
 from enum import Enum
 from pathlib import Path
 
-from .progression import ChatQuality
 from .memory import MemoryStore
 
 
@@ -146,7 +145,6 @@ class ThinkResult:
     model: str
     tool_calls: List[ToolCall] = field(default_factory=list)
     is_tool_use: bool = False
-    chat_quality: Optional[ChatQuality] = None  # Quality analysis for XP
 
 
 class AIProvider(ABC):
@@ -845,9 +843,6 @@ class Brain:
                             provider, effective_system_prompt, result, tools, status_callback
                         )
 
-                    # Analyze chat quality for XP
-                    result.chat_quality = self._analyze_chat_quality(user_message)
-
                     # Safety check: Ensure we have actual content
                     if not result.content or not result.content.strip():
                         result.content = "I processed that, but I'm not sure what to say. Can you try asking differently?"
@@ -1118,50 +1113,6 @@ class Brain:
         # Current rollout intentionally uses deterministic extraction only.
         # Keep API surface for future LLM-based extraction behind config flag.
         return 0
-
-    def _analyze_chat_quality(self, user_message: str) -> ChatQuality:
-        """
-        Analyze chat quality for XP calculation.
-
-        Args:
-            user_message: The user's message
-
-        Returns:
-            ChatQuality analysis
-        """
-        # Calculate message length
-        message_length = len(user_message)
-
-        # Count conversation turns (user messages in recent history)
-        turn_count = sum(1 for m in self._messages[-10:] if m.role == "user")
-
-        # Detect if it's a question
-        is_question = "?" in user_message or any(
-            user_message.lower().startswith(q)
-            for q in ["what", "why", "how", "when", "where", "who", "can", "could", "would", "should"]
-        )
-
-        # Simple sentiment analysis (very basic)
-        positive_words = ["thanks", "thank", "great", "awesome", "love", "good", "nice", "cool", "amazing", "wonderful"]
-        negative_words = ["bad", "hate", "terrible", "awful", "wrong", "stupid", "sucks", "horrible"]
-
-        lower_msg = user_message.lower()
-        has_positive = any(word in lower_msg for word in positive_words)
-        has_negative = any(word in lower_msg for word in negative_words)
-
-        if has_positive:
-            sentiment = "positive"
-        elif has_negative:
-            sentiment = "negative"
-        else:
-            sentiment = "neutral"
-
-        return ChatQuality(
-            message_length=message_length,
-            turn_count=turn_count,
-            is_question=is_question,
-            sentiment=sentiment,
-        )
 
     def clear_history(self) -> None:
         """Clear conversation history and delete save file."""

@@ -84,7 +84,7 @@ display:
       - type: "faces"         # Random animated idle sprites (moods)
       - type: "walk"          # Walking animation
       - type: "dance"         # Dancing animation
-      - type: "progression"   # XP/level progress
+      - type: "hunting"       # WiFi/BT hunt summary
 
 # Personality Configuration
 personality:

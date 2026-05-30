@@ -163,24 +163,14 @@ class TestPersonality:
         # Should transition from BORED to CURIOUS
         assert personality.mood.current == Mood.CURIOUS
 
-    def test_first_interaction_awards_daily_and_chat_xp(self, personality):
-        """First interaction of the day should include daily + chat XP."""
-        from core.progression import ChatQuality
-
-        quality = ChatQuality(
-            message_length=80,
-            turn_count=3,
-            is_question=True,
-            sentiment="positive",
-        )
-        xp_awarded = personality.on_interaction(
+    def test_on_interaction_ignores_legacy_kwargs(self, personality):
+        """on_interaction tolerates legacy kwargs (e.g. chat_quality) and returns None."""
+        result = personality.on_interaction(
             positive=True,
-            chat_quality=quality,
+            chat_quality=object(),  # legacy arg, now ignored
             user_message="Can we go deeper on this topic?",
         )
-
-        assert xp_awarded is not None
-        assert xp_awarded > 20
+        assert result is None
 
     def test_on_interaction_negative(self, personality):
         """Test negative interaction effects."""
@@ -253,17 +243,16 @@ class TestPersonality:
         context = personality.get_system_prompt_context()
 
         assert "TestInkling" in context
-        assert "AI companion" in context
-        assert "e-ink device" in context
+        assert "e-ink" in context
+        # Persona leads with WiFi/Bluetooth hunting.
+        assert "handshake" in context.lower()
 
     def test_get_status_line(self, personality):
         """Test generating status line."""
         status = personality.get_status_line()
 
-        assert "[" in status
-        assert "]" in status
-        # Should contain mood name
-        assert personality.mood.current.value in status
+        # Status line is the current mood name.
+        assert status == personality.mood.current.value
 
     def test_serialization(self, personality):
         """Test personality serialization."""

@@ -47,7 +47,6 @@ from core.pentest_db import PentestDB, Target, ScanRecord, Vulnerability, Scope,
 from core.recon import ReconEngine
 
 # Command handlers
-from modes.web.commands.play import PlayCommands
 from modes.web.commands.info import InfoCommands
 from modes.web.commands.session import SessionCommands
 from modes.web.commands.tasks import TaskCommands
@@ -168,7 +167,6 @@ class WebChatMode:
         self.display.set_mode("WEB")
 
         # Initialize command handlers
-        self._play_cmds = PlayCommands(self)
         self._info_cmds = InfoCommands(self)
         self._session_cmds = SessionCommands(self)
         self._task_cmds = TaskCommands(self)
@@ -945,12 +943,6 @@ class WebChatMode:
                 return json.dumps({"error": "Task manager not available"})
 
             stats = self.task_manager.get_stats()
-
-            # Include streak from progression
-            try:
-                stats["current_streak"] = self.personality.progression.current_streak
-            except Exception:
-                stats["current_streak"] = 0
 
             return json.dumps({
                 "stats": stats
@@ -2161,10 +2153,6 @@ class WebChatMode:
         """Show current mood."""
         return self._info_cmds.mood()
 
-    def _cmd_energy(self) -> Dict[str, Any]:
-        """Show energy level."""
-        return self._play_cmds.energy()
-
     def _cmd_traits(self) -> Dict[str, Any]:
         """Show personality traits."""
         return self._info_cmds.traits()
@@ -2172,14 +2160,6 @@ class WebChatMode:
     def _cmd_stats(self) -> Dict[str, Any]:
         """Show token stats."""
         return self._info_cmds.stats()
-
-    def _cmd_level(self) -> Dict[str, Any]:
-        """Show level and progression."""
-        return self._info_cmds.level()
-
-    def _cmd_prestige(self) -> Dict[str, Any]:
-        """Handle prestige (not supported in web mode)."""
-        return self._info_cmds.prestige()
 
     def _cmd_tasks(self, args: str = "") -> Dict[str, Any]:
         """List tasks with optional filters."""
@@ -2332,34 +2312,6 @@ class WebChatMode:
     def _cmd_wifiscan(self) -> Dict[str, Any]:
         """Scan for nearby WiFi networks."""
         return self._system_cmds.wifiscan()
-
-    # ================
-    # Play Commands
-    # ================
-
-    def _cmd_walk(self) -> Dict[str, Any]:
-        """Go for a walk."""
-        return self._play_cmds.walk()
-
-    def _cmd_dance(self) -> Dict[str, Any]:
-        """Dance around."""
-        return self._play_cmds.dance()
-
-    def _cmd_exercise(self) -> Dict[str, Any]:
-        """Exercise and stretch."""
-        return self._play_cmds.exercise()
-
-    def _cmd_play(self) -> Dict[str, Any]:
-        """Play with a toy."""
-        return self._play_cmds.play()
-
-    def _cmd_pet(self) -> Dict[str, Any]:
-        """Get petted."""
-        return self._play_cmds.pet()
-
-    def _cmd_rest(self) -> Dict[str, Any]:
-        """Take a short rest."""
-        return self._play_cmds.rest()
 
     def _cmd_thoughts(self) -> Dict[str, Any]:
         """Show recent autonomous thoughts."""
@@ -2531,11 +2483,7 @@ class WebChatMode:
             result = future.result(timeout=30)
 
             self.personality.on_success(0.5)
-            xp_awarded = self.personality.on_interaction(
-                positive=True,
-                chat_quality=result.chat_quality,
-                user_message=message,
-            )
+            self.personality.on_interaction(positive=True, user_message=message)
 
             # Update display with Pwnagotchi UI (with pagination for long messages)
             from core.ui import word_wrap, MESSAGE_MAX_LINES
@@ -2565,11 +2513,7 @@ class WebChatMode:
 
             return {
                 "response": result.content,
-                "meta": (
-                    f"{result.provider} | {result.tokens_used} tokens | +{xp_awarded} XP"
-                    if xp_awarded
-                    else f"{result.provider} | {result.tokens_used} tokens"
-                ),
+                "meta": f"{result.provider} | {result.tokens_used} tokens",
                 "face": self._get_face_str(),
                 "status": self.personality.get_status_line(),
             }

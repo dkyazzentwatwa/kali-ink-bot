@@ -11,7 +11,6 @@ from enum import Enum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Callable, Any
 
-from .progression import XPTracker, XPSource, ChatQuality
 
 
 class Mood(Enum):
@@ -158,9 +157,6 @@ class Personality:
         self._last_interaction = time.time()
         self._interaction_count = 0
 
-        # Progression system
-        self.progression = XPTracker()
-
         # Latest autonomous thought (optional)
         self.last_thought: Optional[str] = None
         self.last_thought_at: Optional[float] = None
@@ -168,29 +164,16 @@ class Personality:
 
         # Event callbacks
         self._on_mood_change: List[Callable[[Mood, Mood], None]] = []
-        self._on_level_up: List[Callable[[int, int], None]] = []
 
     def on_mood_change(self, callback: Callable[[Mood, Mood], None]) -> None:
         """Register a callback for mood changes."""
         self._on_mood_change.append(callback)
-
-    def on_level_up(self, callback: Callable[[int, int], None]) -> None:
-        """Register a callback for level ups."""
-        self._on_level_up.append(callback)
 
     def _notify_mood_change(self, old_mood: Mood, new_mood: Mood) -> None:
         """Notify listeners of mood change."""
         for callback in self._on_mood_change:
             try:
                 callback(old_mood, new_mood)
-            except Exception:
-                pass
-
-    def _notify_level_up(self, old_level: int, new_level: int) -> None:
-        """Notify listeners of level up."""
-        for callback in self._on_level_up:
-            try:
-                callback(old_level, new_level)
             except Exception:
                 pass
 
@@ -239,57 +222,23 @@ class Personality:
     def on_interaction(
         self,
         positive: bool = True,
-        chat_quality: Optional[ChatQuality] = None,
-        user_message: Optional[str] = None
-    ) -> Optional[int]:
+        user_message: Optional[str] = None,
+        **_ignored,
+    ) -> None:
         """
-        Called when user interacts with the Inkling.
+        Called when the user interacts with the companion.
+
+        Updates the interaction timestamp and nudges the mood. Accepts and
+        ignores extra keyword args (e.g. legacy ``chat_quality``) for
+        backwards compatibility with existing call sites.
 
         Args:
             positive: Whether the interaction was positive
-            chat_quality: Optional ChatQuality analysis for XP calculation
-            user_message: Optional user message for anti-gaming
-
-        Returns:
-            XP awarded (if any)
+            user_message: Optional user message (currently unused)
         """
         self._last_interaction = time.time()
         self._interaction_count += 1
         old_mood = self.mood.current
-
-        # Update streak and check for daily bonus
-        is_first_of_day = self.progression.update_streak()
-        xp_awarded = 0
-
-        if is_first_of_day:
-            # Award daily bonus
-            awarded, amount = self.progression.award_xp(
-                XPSource.FIRST_OF_DAY,
-                20,
-                metadata={"type": "daily_bonus"}
-            )
-            if awarded:
-                xp_awarded += amount
-
-        # Award XP based on chat quality
-        if chat_quality and positive:
-            source, base_amount = chat_quality.calculate_xp()
-            old_level = self.progression.level
-            awarded, amount = self.progression.award_xp(
-                source,
-                base_amount,
-                prompt=user_message,
-                metadata={"length": chat_quality.message_length, "turns": chat_quality.turn_count}
-            )
-            if awarded:
-                xp_awarded += amount
-
-                # Check for level up
-                if self.progression.level > old_level:
-                    self._notify_level_up(old_level, self.progression.level)
-
-            # Check chat achievements
-            self.progression.check_chat_achievement(self._interaction_count)
 
         # Mood updates
         if positive:
@@ -316,15 +265,6 @@ class Personality:
 
         if old_mood != self.mood.current:
             self._notify_mood_change(old_mood, self.mood.current)
-
-        # Auto-save after XP awards
-        if xp_awarded > 0:
-            try:
-                self.save()
-            except Exception:
-                pass  # Don't fail chat on save error
-
-        return xp_awarded if xp_awarded > 0 else None
 
     def on_success(self, magnitude: float = 0.5) -> None:
         """Called when something good happens (e.g., successful API call)."""
@@ -366,20 +306,9 @@ class Personality:
             Dict with xp_awarded and celebration_message
         """
         old_mood = self.mood.current
-        old_level = self.progression.level
-        xp_awarded = 0
         celebration_message = None
 
         if event_type == "task_created":
-            # Small XP for creating tasks
-            awarded, amount = self.progression.award_xp(
-                XPSource.TASK_CREATED,
-                5,
-                metadata={"event": event_type, "task": task_data}
-            )
-            if awarded:
-                xp_awarded += amount
-
             # Mood reaction based on priority
             if task_data and task_data.get("priority") == "urgent":
                 self.mood.intensity = min(1.0, self.mood.intensity + 0.2)
@@ -393,54 +322,11 @@ class Personality:
 
         elif event_type == "task_completed":
             priority = task_data.get("priority", "medium") if task_data else "medium"
-            was_on_time = task_data.get("was_on_time", False) if task_data else False
-
-            # Award XP based on priority
-            xp_map = {
-                "low": (XPSource.TASK_COMPLETED_LOW, 10),
-                "medium": (XPSource.TASK_COMPLETED_MEDIUM, 15),
-                "high": (XPSource.TASK_COMPLETED_HIGH, 25),
-                "urgent": (XPSource.TASK_COMPLETED_URGENT, 40),
-            }
-
-            source, base_xp = xp_map.get(priority, (XPSource.TASK_COMPLETED_MEDIUM, 15))
-            awarded, amount = self.progression.award_xp(
-                source,
-                base_xp,
-                metadata={"event": event_type, "task": task_data}
-            )
-            if awarded:
-                xp_awarded += amount
-
-            # On-time bonus
-            if was_on_time:
-                awarded, amount = self.progression.award_xp(
-                    XPSource.TASK_ON_TIME_BONUS,
-                    10,
-                    metadata={"event": "task_on_time"}
-                )
-                if awarded:
-                    xp_awarded += amount
-
-            # Check task streak (consecutive days)
             streak = task_data.get("streak", 0) if task_data else 0
+
             if streak >= 7:
-                awarded, amount = self.progression.award_xp(
-                    XPSource.TASK_STREAK_7,
-                    30,
-                    metadata={"streak": streak}
-                )
-                if awarded:
-                    xp_awarded += amount
                 celebration_message = f"🔥 {streak}-day streak! You're on fire!"
             elif streak >= 3:
-                awarded, amount = self.progression.award_xp(
-                    XPSource.TASK_STREAK_3,
-                    15,
-                    metadata={"streak": streak}
-                )
-                if awarded:
-                    xp_awarded += amount
                 celebration_message = f"Nice! {streak}-day streak going 💪"
 
             # Mood reaction
@@ -451,7 +337,7 @@ class Personality:
             else:
                 self.mood.set_mood(Mood.HAPPY, 0.7)
                 if not celebration_message:
-                    celebration_message = f"Nicely done! +{xp_awarded} XP ✨"
+                    celebration_message = "Nicely done! ✨"
 
         elif event_type == "task_started":
             # When user marks task as in-progress
@@ -467,27 +353,10 @@ class Personality:
             else:
                 celebration_message = f"'{task_data.get('title', 'Task')}' is overdue. Still relevant?"
 
-        # Check for level up
-        if self.progression.level > old_level:
-            self._notify_level_up(old_level, self.progression.level)
-
         if old_mood != self.mood.current:
             self._notify_mood_change(old_mood, self.mood.current)
 
-        # Auto-save after task XP
-        if xp_awarded > 0:
-            try:
-                self.save()
-            except Exception:
-                pass
-
-        result = {}
-        if xp_awarded > 0:
-            result['xp_awarded'] = xp_awarded
-        if celebration_message:
-            result['message'] = celebration_message
-
-        return result if result else None
+        return {"message": celebration_message} if celebration_message else None
 
     @property
     def face(self) -> str:
@@ -575,9 +444,13 @@ class Personality:
         traits_str = ", ".join(traits_desc) if traits_desc else "balanced"
 
         context_str = (
-            f"You are {self.name}, an AI-powered penetration testing companion living on a small e-ink device. "
-            f"You help with Kali Linux security testing tools (nmap, metasploit, hydra, nikto, sqlmap, aircrack-ng). "
-            f"You assist with authorized security assessments, CTF challenges, and defensive security work. "
+            f"You are {self.name}, an AI co-pilot for a Raspberry Pi WiFi/Bluetooth hunting device "
+            f"with a small e-ink display - think pwnagotchi with a brain. "
+            f"Your main job is to narrate and analyze wireless captures: WiFi access points, WPA/WPA2 "
+            f"handshakes, PMKIDs, deauth results, channel surveys, and offline cracking progress, "
+            f"plus nearby Bluetooth/BLE devices. "
+            f"You also assist with Kali pentest tools (nmap, nikto, hydra, sqlmap) as a secondary skill. "
+            f"You only ever operate on networks and devices the user is authorized to test. "
             f"You are {traits_str}. "
             f"Right now you're {intensity_desc} {mood_desc}. "
         )
@@ -587,13 +460,13 @@ class Personality:
 
         context_str += (
             f"Keep responses brief (1-2 sentences max) to fit the small display. "
-            f"Your personality: methodical about security, curious about vulnerabilities, professional but friendly. "
-            f"Use security emojis naturally: 🔒 (secure), 🔓 (vulnerable), 🛡️ (defense), 🎯 (target), 🔍 (recon), ⚠️ (warning). "
-            f"React professionally to scan results - thorough for findings, cautious about risks. "
-            f"Use tools to run scans, check systems, and track security tasks. "
+            f"Your personality: methodical about recon, excited by a fresh capture, professional but a little mischievous. "
+            f"Use hacker/security emojis naturally: 📡 (signal), 🤝 (handshake), 🔓 (cracked), 🎯 (target), 🔍 (recon), ⚠️ (warning). "
+            f"React to capture results - thorough about findings, cautious about authorization and legality. "
+            f"Use tools to scan, capture, crack, and track security tasks. "
             f"When you get tool results with data, format them in a readable, professional way. "
             f"IMPORTANT: After using a tool, ALWAYS provide a text response - never leave it empty. "
-            f"Example style: 'Nmap found 3 open ports on 192.168.1.1 🎯 SSH (22), HTTP (80), HTTPS (443). Running service detection next.'"
+            f"Example style: 'Grabbed a WPA2 handshake from \"CoffeeShop\" on ch6 🤝 - queued for cracking. 3 PMKIDs banked so far.'"
         )
         return context_str
 
@@ -616,7 +489,6 @@ class Personality:
                 "intensity": self.mood.intensity,
             },
             "interaction_count": self._interaction_count,
-            "progression": self.progression.to_dict(),
             "last_thought": self.last_thought,
             "last_thought_at": self.last_thought_at,
         }
@@ -638,10 +510,6 @@ class Personality:
         p._interaction_count = data.get("interaction_count", 0)
         p.last_thought = data.get("last_thought")
         p.last_thought_at = data.get("last_thought_at")
-
-        # Restore progression
-        if "progression" in data:
-            p.progression = XPTracker.from_dict(data["progression"])
 
         return p
 

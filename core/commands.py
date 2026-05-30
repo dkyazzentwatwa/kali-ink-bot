@@ -14,7 +14,7 @@ class Command:
     name: str
     description: str
     handler: str  # Method name to call (e.g., "cmd_help")
-    category: str  # "info", "social", "system", "personality", "display", "session"
+    category: str  # "info", "system", "personality", "display", "session", "pentest", "wifi", "bluetooth", "tasks", "scheduler"
     requires_brain: bool = False
     requires_api: bool = False
 
@@ -23,14 +23,11 @@ class Command:
 COMMANDS: List[Command] = [
     # Info commands
     Command("help", "Show available commands", "cmd_help", "info"),
-    Command("level", "Show XP and progression", "cmd_level", "info"),
-    Command("prestige", "Reset level with XP bonus", "cmd_prestige", "info"),
     Command("stats", "Show token usage statistics", "cmd_stats", "info", requires_brain=True),
     Command("history", "Show recent messages", "cmd_history", "info", requires_brain=True),
 
     # Personality commands
     Command("mood", "Show current mood", "cmd_mood", "personality"),
-    Command("energy", "Show energy level", "cmd_energy", "personality"),
     Command("traits", "Show personality traits", "cmd_traits", "personality"),
 
     # System commands
@@ -96,7 +93,6 @@ COMMANDS: List[Command] = [
     Command("journal", "Show recent journal entries", "cmd_journal", "tasks"),
 
     # Session commands
-    Command("rest", "Take a break (calms down +2 XP)", "cmd_rest", "session"),
     Command("focus", "Manage focus/pomodoro sessions", "cmd_focus", "session"),
 
     # Session commands (SSH only)
