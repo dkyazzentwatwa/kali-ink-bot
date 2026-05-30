@@ -70,6 +70,7 @@ class HeartbeatConfig:
     
     # Battery specific settings
     enable_battery_behaviors: bool = True
+    enable_wifi_hunt: bool = False  # Autonomous WiFi hunt loop (refresh stats, narrate captures)
     battery_low_threshold: int = 20 # Percentage at which "low" warning triggers
     battery_critical_threshold: int = 10 # Percentage at which "critical" warning triggers
     battery_full_threshold: int = 95 # Percentage at which "full" message triggers
@@ -102,6 +103,7 @@ class Heartbeat:
         brain=None,
         task_manager=None,
         scheduler=None,
+        wifi_db=None,
         config: Optional[HeartbeatConfig] = None,
     ):
         self.personality = personality
@@ -112,7 +114,12 @@ class Heartbeat:
         self.brain = brain
         self.task_manager = task_manager
         self.scheduler = scheduler
+        self.wifi_db = wifi_db
         self.config = config or HeartbeatConfig()
+
+        # WiFi hunt tracking (for narrating new captures)
+        self._last_hunt_handshakes: int = -1
+        self._last_hunt_cracked: int = -1
 
         self._running = False
         self._behaviors: List[ProactiveBehavior] = []
@@ -246,6 +253,20 @@ class Heartbeat:
                 cooldown_seconds=3600,
             ),
         ])
+
+        # WiFi hunt tick: refresh display stats + narrate new captures.
+        # Runs every tick (probability 1.0); the handler is a no-op unless
+        # enable_wifi_hunt is set and a WiFi database is wired in.
+        if self.wifi_db is not None:
+            self._behaviors.append(
+                ProactiveBehavior(
+                    name="wifi_hunt_tick",
+                    behavior_type=BehaviorType.MAINTENANCE,
+                    handler=self._behavior_wifi_hunt_tick,
+                    probability=1.0,
+                    cooldown_seconds=0,
+                )
+            )
 
         # Task management behaviors (if task_manager is available)
         if self.task_manager:
@@ -626,6 +647,57 @@ class Heartbeat:
             print(f"[Heartbeat] Memory prune error: {e}")
 
         return None  # Silent operation
+
+    async def _behavior_wifi_hunt_tick(self) -> Optional[str]:
+        """
+        Refresh hunting stats on the display and narrate new captures.
+
+        No-op unless ``enable_wifi_hunt`` is set and a WiFi DB is available.
+        Returns a short narration string when a new handshake or crack lands.
+        """
+        if not self.config.enable_wifi_hunt or self.wifi_db is None:
+            return None
+
+        try:
+            stats = self.wifi_db.get_stats()
+        except Exception:
+            return None
+
+        networks = stats.get("targets", 0)
+        handshakes = stats.get("handshakes", 0)
+        cracked = stats.get("handshakes_cracked", 0)
+
+        # Push live stats to the e-ink footer.
+        if self.display is not None:
+            try:
+                self.display.set_hunt_stats(
+                    networks=networks,
+                    handshakes=handshakes,
+                    cracked=cracked,
+                    hunting=True,
+                )
+            except Exception:
+                pass
+
+        # First observation: prime the counters without narrating.
+        if self._last_hunt_handshakes < 0:
+            self._last_hunt_handshakes = handshakes
+            self._last_hunt_cracked = cracked
+            return None
+
+        message: Optional[str] = None
+        if cracked > self._last_hunt_cracked:
+            gained = cracked - self._last_hunt_cracked
+            self.personality.mood.set_mood(Mood.COOL, 0.9)
+            message = f"🔓 Cracked {gained} key{'s' if gained > 1 else ''}! {cracked} total."
+        elif handshakes > self._last_hunt_handshakes:
+            gained = handshakes - self._last_hunt_handshakes
+            self.personality.mood.set_mood(Mood.EXCITED, 0.85)
+            message = f"🤝 Bagged {gained} new handshake{'s' if gained > 1 else ''} ({handshakes} total)."
+
+        self._last_hunt_handshakes = handshakes
+        self._last_hunt_cracked = cracked
+        return message
 
     # ========== Battery Behaviors ==========
 

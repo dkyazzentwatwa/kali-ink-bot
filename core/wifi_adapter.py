@@ -65,6 +65,7 @@ class WiFiAdapter:
     connected: bool = False
     current_mode: str = "managed"  # managed, monitor
     phy: Optional[str] = None  # phy0, phy1
+    usb: bool = False  # External USB adapter (preferred for hunting)
 
     def to_dict(self) -> dict:
         return {
@@ -78,6 +79,7 @@ class WiFiAdapter:
             "connected": self.connected,
             "current_mode": self.current_mode,
             "phy": self.phy,
+            "usb": self.usb,
         }
 
 
@@ -170,6 +172,15 @@ class AdapterManager:
         # Check if connected
         connected = self._check_connected(interface)
 
+        # Detect whether this is an external USB adapter (device symlink under usb bus)
+        usb = False
+        try:
+            device_link = sys_net / "device"
+            if device_link.exists():
+                usb = "usb" in str(device_link.resolve()).lower()
+        except OSError:
+            pass
+
         return WiFiAdapter(
             interface=interface,
             driver=driver,
@@ -181,6 +192,7 @@ class AdapterManager:
             connected=connected,
             current_mode=current_mode,
             phy=phy,
+            usb=usb,
         )
 
     def _check_iw_capabilities(self, interface: str) -> Tuple[bool, bool]:
@@ -284,6 +296,10 @@ class AdapterManager:
 
         return "managed"
 
+    def _verify_monitor(self, interface: str) -> bool:
+        """Confirm an interface is actually in monitor mode (post-enable check)."""
+        return self._get_current_mode(interface) == "monitor"
+
     def _check_connected(self, interface: str) -> bool:
         """Check if the interface is connected to a network."""
         try:
@@ -304,33 +320,40 @@ class AdapterManager:
         """
         Get the best adapter for monitor mode.
 
+        External USB adapters are strongly preferred so the Pi's built-in
+        wlan0 stays free for connectivity (SSH / web UI). Within each
+        capability tier, USB and disconnected adapters rank first.
+
         Priority:
         1. Already in monitor mode
-        2. Injection capable + not connected
-        3. Monitor capable + not connected
-        4. Any monitor capable
+        2. Injection capable + not connected (USB first)
+        3. Monitor capable + not connected (USB first)
+        4. Any monitor capable (USB first)
         """
         adapters = self.detect_adapters()
 
+        def usb_first(items: List[WiFiAdapter]) -> List[WiFiAdapter]:
+            return sorted(items, key=lambda a: not a.usb)
+
         # First, check for already in monitor mode
-        for adapter in adapters:
+        for adapter in usb_first(adapters):
             if adapter.current_mode == "monitor":
                 return adapter
 
         # Second, injection capable and not connected
-        for adapter in adapters:
-            if adapter.injection_capable and not adapter.connected:
-                return adapter
+        candidates = [a for a in adapters if a.injection_capable and not a.connected]
+        if candidates:
+            return usb_first(candidates)[0]
 
         # Third, monitor capable and not connected
-        for adapter in adapters:
-            if adapter.monitor_capable and not adapter.connected:
-                return adapter
+        candidates = [a for a in adapters if a.monitor_capable and not a.connected]
+        if candidates:
+            return usb_first(candidates)[0]
 
         # Finally, any monitor capable
-        for adapter in adapters:
-            if adapter.monitor_capable:
-                return adapter
+        candidates = [a for a in adapters if a.monitor_capable]
+        if candidates:
+            return usb_first(candidates)[0]
 
         return None
 
@@ -457,6 +480,9 @@ class AdapterManager:
                         return False, f"Failed to enable monitor mode: {err}"
                     await run_cmd("ip", "link", "set", interface, "up")
                     self.detect_adapters(refresh=True)
+                    # Verify the switch actually took effect
+                    if not self._verify_monitor(interface):
+                        return False, f"{interface} did not enter monitor mode (verify failed)"
                     return True, interface
 
             # Step 6: Bring monitor interface up
@@ -466,6 +492,9 @@ class AdapterManager:
 
             # Refresh adapter list
             self.detect_adapters(refresh=True)
+            # Verify the new monitor interface is really in monitor mode
+            if not self._verify_monitor(mon_interface):
+                return False, f"{mon_interface} created but not in monitor mode (verify failed)"
             logger.info(f"Monitor mode enabled: {mon_interface}")
             return True, mon_interface
 

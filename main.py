@@ -379,10 +379,20 @@ class Inkling:
                 quiet_hours_start=heartbeat_config_data.get("quiet_hours_start", 23),
                 quiet_hours_end=heartbeat_config_data.get("quiet_hours_end", 7),
                 enable_battery_behaviors=heartbeat_config_data.get("enable_battery_behaviors", True),
+                enable_wifi_hunt=heartbeat_config_data.get("enable_wifi_hunt", False),
                 battery_low_threshold=heartbeat_config_data.get("battery_low_threshold", 20),
                 battery_critical_threshold=heartbeat_config_data.get("battery_critical_threshold", 10),
                 battery_full_threshold=heartbeat_config_data.get("battery_full_threshold", 95),
             )
+
+            # Share the WiFi database so the hunt tick can refresh the display
+            # and narrate new captures (cheap; created lazily).
+            wifi_db = None
+            try:
+                from core.wifi_db import WiFiDB
+                wifi_db = WiFiDB()
+            except Exception as e:
+                print(f"    WiFi DB unavailable for heartbeat: {e}")
 
             self.heartbeat = Heartbeat(
                 personality=self.personality,
@@ -393,6 +403,7 @@ class Inkling:
                 scheduler=self.scheduler,
                 memory_store=self.memory_store,
                 focus_manager=self.focus_manager,
+                wifi_db=wifi_db,
                 config=heartbeat_config,
             )
 

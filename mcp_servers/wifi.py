@@ -207,6 +207,27 @@ class WiFiMCPServer:
                 "description": "Get WiFi hunting statistics.",
                 "inputSchema": {"type": "object", "properties": {}},
             },
+            # Cracking tools (offline, against already-captured handshakes)
+            {
+                "name": "wifi_crack",
+                "description": (
+                    "Offline-crack a captured handshake/PMKID against a wordlist "
+                    "with aircrack-ng (or hashcat). Operates on stored captures only."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "handshake_id": {"type": "number", "description": "Handshake ID to crack (omit to crack all uncracked)"},
+                        "wordlist": {"type": "string", "description": "Wordlist path (default: configured/rockyou)"},
+                        "tool": {"type": "string", "description": "aircrack-ng (default) or hashcat"},
+                    },
+                },
+            },
+            {
+                "name": "wifi_crack_status",
+                "description": "Report cracking tool availability and cracked-handshake counts.",
+                "inputSchema": {"type": "object", "properties": {}},
+            },
         ]
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools}}
 
@@ -228,6 +249,8 @@ class WiFiMCPServer:
             "wifi_mode_switch": self._tool_mode_switch,
             "wifi_evil_twins": self._tool_evil_twins,
             "wifi_stats": self._tool_stats,
+            "wifi_crack": self._tool_crack,
+            "wifi_crack_status": self._tool_crack_status,
         }
 
         handler = tool_handlers.get(tool_name)
@@ -469,6 +492,47 @@ class WiFiMCPServer:
             "success": True,
             "wifi_stats": stats,
             "adapter_status": adapter_status,
+        }
+
+    def _get_cracker(self):
+        """Lazily build the offline handshake cracker (shares the WiFi DB)."""
+        if getattr(self, "_cracker", None) is None:
+            from core.wifi_cracker import WiFiCracker
+            self._cracker = WiFiCracker(db=self.wifi_db)
+        return self._cracker
+
+    def _tool_crack(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Offline-crack one handshake, or all uncracked when no id is given."""
+        cracker = self._get_cracker()
+        wordlist = args.get("wordlist")
+        tool = args.get("tool", "aircrack-ng")
+        handshake_id = args.get("handshake_id")
+
+        if handshake_id is not None:
+            result = self._run_async(
+                cracker.crack_handshake(int(handshake_id), wordlist=wordlist, tool=tool)
+            )
+            return {"success": result.cracked, "result": result.to_dict()}
+
+        results = self._run_async(cracker.crack_all_uncracked(wordlist=wordlist))
+        return {
+            "success": any(r.cracked for r in results),
+            "results": [r.to_dict() for r in results],
+            "count": len(results),
+            "cracked": sum(1 for r in results if r.cracked),
+        }
+
+    def _tool_crack_status(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Report cracking tool availability and counts."""
+        cracker = self._get_cracker()
+        stats = self.wifi_db.get_stats()
+        return {
+            "success": True,
+            "tools": cracker.tools_available(),
+            "wordlist": cracker.wordlist,
+            "wordlist_available": cracker.wordlist_path() is not None,
+            "handshakes_total": stats.get("handshakes"),
+            "handshakes_cracked": stats.get("handshakes_cracked"),
         }
 
     @staticmethod

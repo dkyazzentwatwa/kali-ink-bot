@@ -77,6 +77,7 @@ class ModeManager:
         self,
         default_mode: OperationMode = OperationMode.PENTEST,
         auto_switch_on_adapter: bool = True,
+        scope_allowlist: Optional[List[str]] = None,
     ):
         """
         Initialize the mode manager.
@@ -84,12 +85,17 @@ class ModeManager:
         Args:
             default_mode: Initial operation mode
             auto_switch_on_adapter: Auto-switch to wifi mode when monitor adapter detected
+            scope_allowlist: Optional list of authorized BSSIDs (case-insensitive).
+                When set, active operations (deauth) are blocked for targets not
+                in the list. When empty/None, no allowlist restriction is applied
+                (the WIFI_ACTIVE mode confirmation still gates active ops).
         """
         self._state = ModeState(
             mode=default_mode,
             since=time.time(),
         )
         self._auto_switch = auto_switch_on_adapter
+        self._scope_allowlist = {b.upper() for b in (scope_allowlist or [])}
         self._callbacks: Dict[str, List[Callable]] = {
             "mode_changed": [],
             "wifi_target": [],
@@ -467,6 +473,11 @@ class ModeManager:
         """Send deauth packets (requires active mode)."""
         if not self.is_active_mode():
             return False, "Deauth requires active WiFi mode. Use /mode wifi_active"
+
+        # Authorized-scope guard: if an allowlist is configured, the target
+        # BSSID must be in it. Out-of-scope targets are observation-only.
+        if self._scope_allowlist and bssid.upper() not in self._scope_allowlist:
+            return False, f"{bssid} is not in the authorized scope allowlist (observation-only)"
 
         hunter = self._get_wifi_hunter()
         if not hunter:

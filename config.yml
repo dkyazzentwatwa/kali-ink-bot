@@ -158,6 +158,10 @@ heartbeat:
   battery_critical_threshold: 10 # % at which "critical" warning triggers
   battery_full_threshold: 95     # % at which "full" message triggers
 
+  # WiFi hunt loop: refresh the e-ink footer with live capture stats and
+  # narrate new handshakes/cracks while hunting. Requires wifi.enabled.
+  enable_wifi_hunt: false
+
 # Scheduler - Cron-style task scheduling
 # Runs tasks at exact times (checked every 60 seconds via Heartbeat)
 scheduler:
@@ -224,6 +228,22 @@ wifi:
     enabled: false  # Must explicitly enable via /mode wifi_active
     max_packets: 10
     cooldown_seconds: 30
+
+  # Active offense (deauth) authorization
+  offense:
+    enabled: false  # Master switch for active attacks
+    # Optional allowlist of authorized BSSIDs. When non-empty, deauth is only
+    # permitted against these targets; everything else is observation-only.
+    scope_allowlist: []
+    # e.g.
+    #   scope_allowlist:
+    #     - "AA:BB:CC:DD:EE:FF"
+
+  # Offline handshake/PMKID cracking
+  cracking:
+    wordlist: "/usr/share/wordlists/rockyou.txt"
+    timeout_seconds: 1800  # Per-handshake crack timeout
+    auto_crack: false      # Auto-crack new captures during a hunt
 
 # Bluetooth Configuration
 bluetooth:

@@ -1330,9 +1330,11 @@ class SSHChatMode:
             modes_cfg = self._config.get("modes", {})
             default_mode = OperationMode(modes_cfg.get("default", "pentest"))
             auto_switch = modes_cfg.get("auto_switch_on_adapter", True)
+            offense_cfg = self._config.get("wifi", {}).get("offense", {})
             self._mode_manager = ModeManager(
                 default_mode=default_mode,
                 auto_switch_on_adapter=auto_switch,
+                scope_allowlist=offense_cfg.get("scope_allowlist") or [],
             )
         return self._mode_manager
 
