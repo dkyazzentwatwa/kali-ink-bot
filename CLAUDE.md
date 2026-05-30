@@ -14,7 +14,7 @@ This is an AI-powered security testing companion that combines Kali Linux tools 
 - **MCP integration** - 8 pentest tools exposed to AI via Model Context Protocol
 - **E-ink display** - Pwnagotchi-style interface showing scan status and results
 - **Multi-mode interface** - SSH terminal and web UI (http://localhost:8081)
-- **Personality system** - Evolving AI personality with moods and XP progression
+- **Personality system** - AI companion with evolving moods (narrates your captures)
 - **Task management** - Track pentest objectives and findings
 - **Scheduler** - Automated scans and system maintenance
 - **No cloud dependencies** - All processing local, tools run on-device
@@ -107,7 +107,7 @@ export INKLING_NO_DISPLAY_ECHO=1  # Disable ASCII display output in terminal/log
 ```
 main.py → Inkling class
     ├── DisplayManager (core/display.py) - E-ink abstraction (V3/V4/Mock)
-    ├── Personality (core/personality.py) - Mood state machine + XP/leveling
+    ├── Personality (core/personality.py) - Mood state machine (hunting-analyst persona)
     ├── Brain (core/brain.py) - Multi-provider AI with fallback
     ├── TaskManager (core/tasks.py) - Task management with AI companion features
     ├── ScheduledTaskManager (core/scheduler.py) - Cron-style task scheduling
@@ -194,7 +194,7 @@ mcp_servers/
   - Helper: `_get_face_str()` for emoji face strings
 - Command modules (8 total, 1425 lines):
   - `play.py` (235 lines): walk, dance, exercise, play, pet, rest, energy
-  - `info.py` (120 lines): help, mood, traits, level, prestige, stats
+  - `info.py`: help, mood, traits, stats
   - `session.py` (45 lines): ask, clear, history
   - `tasks.py` (414 lines): tasks, task, done, cancel, delete, taskstats
   - `system.py` (172 lines): system, config, bash, wifi, btcfg, wifiscan
@@ -266,15 +266,16 @@ Project Inkling supports multiple storage locations for user files:
 **Slash Commands**:
 - `/tasks` - List all tasks (with optional filters)
 - `/task [title]` - Show task details or create new task
-- `/done <id>` - Mark task as complete (awards XP)
-- `/cancel <id>` - Cancel a task (keeps record, no XP)
+- `/done <id>` - Mark task as complete
+- `/cancel <id>` - Cancel a task (keeps record)
 - `/delete <id>` - Permanently delete a task
 - `/taskstats` - Show completion rate, streaks, overdue count
 - All commands support partial ID matching (can use just first few characters)
 
 **Web UI** (`/tasks` route): Kanban board with drag-and-drop, filtering, quick add
 
-**XP Integration**: Tasks award XP based on priority (5-40 XP), with bonuses for on-time completion and streaks
+**Companion Integration**: Completing a task nudges the companion's mood and
+returns a short celebration message (no XP/gamification).
 
 ### Scheduler System (Cron-Style Scheduling)
 
@@ -487,25 +488,40 @@ curl -L https://raw.githubusercontent.com/nksan/Rpi-SetWiFi-viaBluetooth/main/bt
 
 All commands defined in `core/commands.py` and available in both SSH and web modes:
 
+**WiFi Hunting**:
+- `/mode <pentest|wifi|wifi_active|bluetooth|idle>` - Switch operation mode
+- `/wifi-hunt` - Start passive WiFi hunting
+- `/wifi-targets` - List discovered networks
+- `/wifi-survey` - Channel/signal survey
+- `/wifi-capture <bssid>` - Capture handshake/PMKID
+- `/wifi-deauth <bssid>` - Deauth a client (requires wifi_active + authorized scope)
+- `/handshakes` - List captured handshakes
+- `/adapters` - List WiFi adapters and capabilities
+
+**Bluetooth**:
+- `/bt-scan` - Scan for Bluetooth devices
+- `/ble-scan` - Scan for BLE devices
+- `/bt-devices` - List known devices
+
 **Info & Status**:
 - `/help` - Show all available commands
-- `/level` - Show XP, progression, and achievements
-- `/prestige` - Reset level with XP bonus
 - `/stats` - Show AI token usage statistics
 - `/history` - Show recent conversation messages
 
 **Personality**:
 - `/mood` - Show current mood and intensity
-- `/energy` - Show energy level
 - `/traits` - Show all personality traits
 
 **Tasks**:
 - `/tasks` - List all tasks
 - `/task [title]` - Show or create task
-- `/done <id>` - Complete task (awards XP)
+- `/done <id>` - Complete task
 - `/cancel <id>` - Cancel task
 - `/delete <id>` - Delete task permanently
 - `/taskstats` - Show statistics
+
+Note: XP/leveling/prestige and the play commands (walk/dance/pet/rest/energy)
+were removed - the companion keeps moods but is not a Tamagotchi.
 
 **Scheduler**:
 - `/schedule` or `/schedule list` - List all scheduled tasks
@@ -580,15 +596,19 @@ Copy `config.yml` to `config.local.yml` for local overrides. Key settings:
 | Module | Purpose | Key Classes/Functions |
 |--------|---------|----------------------|
 | `core/brain.py` | Multi-provider AI | `Brain` class, async chat methods, token budgeting, conversation persistence |
-| `core/personality.py` | Mood & traits | `Personality`, `PersonalityTraits`, mood state machine |
-| `core/progression.py` | XP & leveling | `Progression`, `XPSource` enum, achievements |
+| `core/personality.py` | Mood & traits | `Personality`, `PersonalityTraits`, mood state machine (no XP - gamification removed) |
+| `core/wifi_adapter.py` | WiFi adapters | `AdapterManager`, `WiFiAdapter`, USB-first monitor mode + verification |
+| `core/wifi_hunter.py` | WiFi hunting | `WiFiHunter`, bettercap REST, survey/capture/deauth |
+| `core/wifi_db.py` | Hunt storage | `WiFiDB`, targets/handshakes/deauth/evil-twins (SQLite) |
+| `core/wifi_cracker.py` | Offline cracking | `WiFiCracker`, aircrack-ng/hashcat, writes keys to `WiFiDB` |
+| `core/bluetooth_hunter.py` | Bluetooth hunting | `BluetoothHunter`, Classic + BLE scanning |
+| `core/mode_manager.py` | Operation modes | `ModeManager`, pentest/wifi/wifi_active/bluetooth, scope guard |
 | `core/tasks.py` | Task management | `TaskManager`, `Task` dataclass, CRUD operations |
-| `core/heartbeat.py` | Autonomous behaviors | `Heartbeat` class, tick cycle, behavior triggers |
+| `core/heartbeat.py` | Autonomous behaviors | `Heartbeat` class, tick cycle, `wifi_hunt_tick` |
 | `core/scheduler.py` | Cron-style scheduling | `ScheduledTaskManager`, time-based task execution |
 | `core/mcp_client.py` | MCP tool integration | `MCPClient`, tool discovery, async tool calls |
-| `core/display.py` | E-ink abstraction | `DisplayManager`, V3/V4/Mock drivers |
+| `core/display.py` | E-ink abstraction | `DisplayManager`, V3/V4/Mock drivers, `set_hunt_stats()` |
 | `core/ui.py` | Display layout | `HeaderBar`, `MessagePanel`, `FooterBar`, `PwnagotchiUI`, `word_wrap_pixels()` |
-| `core/crypto.py` | Identity (unused) | `Identity`, Ed25519 keypair - legacy from removed social features |
 | `core/memory.py` | Conversation memory | Summarization, context pruning |
 | `core/commands.py` | Slash commands | `COMMANDS` dict, command metadata |
 | `core/storage.py` | Storage detection | SD card detection, storage availability checks |
@@ -603,7 +623,8 @@ Copy `config.yml` to `config.local.yml` for local overrides. Key settings:
 - `tasks.db`: Task manager storage (created by TaskManager)
 - `memory.db`: Conversation summaries (created by Memory)
 - `conversation.json`: Chat history (last 100 messages, managed by Brain)
-- `personality.json`: Personality state (traits, mood, XP, level)
+- `personality.json`: Personality state (traits, mood)
+- `wifi.db`: WiFi hunt storage (targets, handshakes/PMKIDs, deauth log, evil-twins)
 
 ## Important Implementation Notes
 
@@ -624,7 +645,8 @@ Copy `config.yml` to `config.local.yml` for local overrides. Key settings:
 **Personality State**: `Personality` class tracks:
 - `traits`: Editable via settings (curiosity, cheerfulness, verbosity, playfulness, empathy, independence)
 - `mood`: Runtime state machine (happy, excited, curious, bored, sad, sleepy, grateful, lonely, intense, cool)
-- `progression`: XP/leveling system with achievements and prestige
+
+(The former XP/leveling/prestige progression system and play commands have been removed.)
 
 **Config File Management**: When saving settings via web UI:
 1. Load existing `config.local.yml` (or create empty dict)
@@ -672,11 +694,12 @@ Copy `config.yml` to `config.local.yml` for local overrides. Key settings:
    - No need to maintain hardcoded list of commands that need args
 4. Web handler returns `Dict[str, Any]` with keys: `response`, `face`, `status`, optionally `error`
 
-**Adding a New XP Source**:
-1. Add enum value to `XPSource` in `core/progression.py`
-2. Define XP amount in `XP_REWARDS` dict
-3. Call `personality.progression.award_xp(XPSource.YOUR_SOURCE)` when event occurs
-4. Optionally add achievement in `ACHIEVEMENTS` dict
+**Adding a Hunting Capability** (e.g. a new capture/crack step):
+1. Add the core logic to `core/wifi_hunter.py` (radio) or `core/wifi_cracker.py` (offline)
+2. Persist results via `core/wifi_db.py` (`save_handshake`, `mark_handshake_cracked`, ...)
+3. Expose it as an MCP tool in `mcp_servers/wifi.py` (add to `_list_tools` + `tool_handlers`)
+4. Gate active/offensive steps behind `ModeManager.is_active_mode()` and the scope allowlist
+5. Optionally surface live stats on the e-ink footer via `DisplayManager.set_hunt_stats()`
 
 **Adding a New MCP Tool**:
 1. Create tool definition in `mcp_servers/tasks.py` or new MCP server file

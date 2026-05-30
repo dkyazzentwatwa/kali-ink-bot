@@ -45,7 +45,8 @@ Kali Ink Bot is an **AI-powered penetration testing assistant** that combines Ka
 - 📊 **Profile Management**: Optimized tool packages for Pi (headless-curated) or full Kali
 - 🖥️ **E-ink Display**: Pwnagotchi-style interface showing scan status and results
 - 💬 **Multi-Mode Interface**: SSH terminal or web UI (http://localhost:8081)
-- 🎭 **Personality System**: Evolving AI personality with moods and XP progression
+- 📡 **WiFi/BT Hunting**: Monitor-mode capture of WPA handshakes & PMKIDs, deauth, and offline cracking (aircrack-ng/hashcat) - pwnagotchi-style, with an external USB adapter
+- 🎭 **Personality System**: An AI companion with evolving moods that narrates and analyzes your captures
 
 Think Pwnagotchi meets Metasploit meets your favorite AI assistant—designed for ethical hackers.
 
@@ -220,6 +221,28 @@ From SSH mode:
 /tools profile web        # Check web testing tools
 ```
 
+### WiFi Monitor Mode (external USB adapter)
+
+For WiFi hunting, use an external USB adapter that supports monitor mode +
+injection (e.g. Atheros AR9271, Realtek RTL8812AU, MediaTek MT7612U). The bot
+**prefers the USB adapter** automatically so the Pi's built-in `wlan0` stays on
+your network for SSH/web access. No Nexmon patch is needed with external hardware.
+
+```bash
+/adapters        # confirm the USB adapter is detected (usb: true)
+/mode wifi       # enter passive monitor mode (verified after switching)
+/wifi-hunt       # start hunting
+```
+
+Install the wireless toolchain on Kali:
+```bash
+sudo apt install -y bettercap aircrack-ng hashcat hcxtools wireshark
+```
+
+Set your cracking wordlist in `config.yml` under `wifi.cracking.wordlist`
+(default `/usr/share/wordlists/rockyou.txt`). **Active deauth requires
+`/mode wifi_active` and only runs against your authorized scope allowlist.**
+
 ---
 
 ## 🎮 Usage
@@ -235,6 +258,24 @@ From SSH mode:
 ### Slash Commands
 
 <details>
+<summary><b>📡 WiFi & Bluetooth Hunting</b></summary>
+
+- `/mode <pentest|wifi|wifi_active|bluetooth|idle>` - Switch operation mode
+- `/adapters` - List WiFi adapters (external USB preferred for monitor mode)
+- `/wifi-hunt` - Start passive WiFi hunting
+- `/wifi-targets` - List discovered networks
+- `/wifi-survey` - Channel/signal survey
+- `/wifi-capture <bssid>` - Capture a handshake/PMKID
+- `/wifi-deauth <bssid>` - Deauth a client (requires `wifi_active` + authorized scope)
+- `/handshakes` - List captured handshakes
+- `/bt-scan`, `/ble-scan`, `/bt-devices` - Bluetooth/BLE scanning
+
+Offline cracking of captured handshakes runs via the AI's `wifi_crack` tool
+(aircrack-ng or hashcat). Set your wordlist in `config.yml` under `wifi.cracking`.
+
+</details>
+
+<details>
 <summary><b>🛡️ Pentest Commands</b></summary>
 
 - `/tools` - Show Kali tool installation status
@@ -248,7 +289,6 @@ From SSH mode:
 <summary><b>📊 Info Commands</b></summary>
 
 - `/help` - Show all available commands
-- `/level` - View XP, level, and progression
 - `/stats` - Token usage and remaining budget
 - `/history` - Recent conversation messages
 
@@ -258,7 +298,6 @@ From SSH mode:
 <summary><b>🎭 Personality Commands</b></summary>
 
 - `/mood` - Current mood and intensity
-- `/energy` - Energy level with visual bar
 - `/traits` - View all personality traits
 
 </details>
@@ -324,7 +363,7 @@ What tools should I use to scan a web application for vulnerabilities?
 │  │  Display   │  │ Personality│  │  Brain (Multi-AI)    │  │
 │  │  Manager   │◀─│   System   │◀─│  • Anthropic/Claude  │  │
 │  │            │  │            │  │  • OpenAI/GPT        │  │
-│  │  E-ink V3/4│  │ Mood, XP,  │  │  • Google/Gemini     │  │
+│  │  E-ink V3/4│  │ Mood &     │  │  • Google/Gemini     │  │
 │  │  or Mock   │  │ Traits     │  │  • Ollama           │  │
 │  └────────────┘  └────────────┘  └──────────────────────┘  │
 │                                                              │
@@ -347,7 +386,7 @@ What tools should I use to scan a web application for vulnerabilities?
 | Component | File | Purpose |
 |-----------|------|---------|
 | 🧠 **Brain** | `core/brain.py` | Multi-provider AI with automatic fallback |
-| 🎭 **Personality** | `core/personality.py` | Mood state machine, traits, progression |
+| 🎭 **Personality** | `core/personality.py` | Mood state machine, traits (hunting-analyst persona) |
 | 🛡️ **Kali Tools** | `core/kali_tools.py` | Tool manager, scan results, exploit handling |
 | 📊 **Profiles** | `core/kali_profiles.py` | Package profiles and metapackage management |
 | 🖥️ **Display** | `core/display.py` | E-ink driver abstraction (V3/V4/Mock) |
