@@ -1,0 +1,9 @@
+# Kali Ink Bot - Raspberry Pi hardware dependencies
+# Install on the Pi only (after requirements.txt):
+#   pip install -r requirements-pi.txt
+#
+# The Waveshare e-Paper library is NOT on PyPI; install it from GitHub:
+#   pip install "git+https://github.com/waveshareteam/e-Paper.git#subdirectory=RaspberryPi_JetsonNano/python"
+
+spidev>=3.6        # SPI bus for the e-ink display
+RPi.GPIO>=0.7.1    # GPIO pins (display reset/busy, buttons)

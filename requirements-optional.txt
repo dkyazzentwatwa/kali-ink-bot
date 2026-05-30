@@ -1,0 +1,14 @@
+# Kali Ink Bot - Optional features
+# Install with: pip install -r requirements-optional.txt
+#
+# These are heavier or niche and are loaded lazily, so the app runs fine
+# without them (the relevant feature simply reports itself unavailable).
+
+# In-browser PTY terminal in the web UI (web_chat.py /terminal endpoint).
+# gevent has C extensions and is heavy on a Pi Zero 2W.
+gevent>=23.0.0
+gevent-websocket>=0.10.1
+bottle-websocket>=0.2.9
+
+# RSS digest scheduled action (core/scheduler.py rss_digest).
+feedparser>=6.0.10

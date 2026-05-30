@@ -99,8 +99,10 @@ def test_handler_naming_convention():
     for cmd in COMMANDS:
         # All handlers should start with "cmd_"
         assert cmd.handler.startswith("cmd_"), f"Handler {cmd.handler} doesn't follow convention"
-        # Handler should match command name
-        assert cmd.handler == f"cmd_{cmd.name}", f"Handler {cmd.handler} doesn't match command {cmd.name}"
+        # Handler should match the command name with dashes normalized to underscores
+        # (user-facing names may be dashed, e.g. "web-scan" -> "cmd_web_scan").
+        expected = f"cmd_{cmd.name.replace('-', '_')}"
+        assert cmd.handler == expected, f"Handler {cmd.handler} doesn't match command {cmd.name} (expected {expected})"
 
 
 def test_requirements():

@@ -318,7 +318,10 @@ class WebChatMode:
                 continue
             group_commands: list[dict] = []
             for cmd in commands:
-                handler_name = f"_cmd_{cmd.name}"
+                # Web handlers mirror the SSH handler name with a leading underscore
+                # (e.g. registry handler "cmd_web_scan" -> web method "_cmd_web_scan").
+                # Deriving from cmd.name would break for dashed names like "web-scan".
+                handler_name = f"_{cmd.handler}"
                 if not hasattr(self, handler_name):
                     continue
                 if cmd.requires_brain and not self.brain:

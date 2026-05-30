@@ -42,9 +42,10 @@ def test_registry_commands_have_web_handlers():
     """Every command in the shared registry should resolve to a web handler."""
     missing = []
     for cmd in COMMANDS:
-        if not hasattr(WebChatMode, f"_cmd_{cmd.name}"):
+        # Web handler mirrors the registry handler with a leading underscore.
+        if not hasattr(WebChatMode, f"_{cmd.handler}"):
             missing.append(cmd.name)
-    assert missing == []
+    assert missing == [], f"Commands missing web handlers: {missing}"
 
 
 def test_web_template_uses_dynamic_command_groups():
