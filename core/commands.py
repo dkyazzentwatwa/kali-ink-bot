@@ -72,7 +72,7 @@ COMMANDS: List[Command] = [
     Command("darkmode", "Toggle dark mode (inverted display)", "cmd_darkmode", "display"),
 
     # Scheduler commands
-    Command("schedule", "Manage scheduled price checks", "cmd_schedule", "scheduler"),
+    Command("schedule", "Manage scheduled tasks", "cmd_schedule", "scheduler"),
 
     # Utility commands
     Command("thoughts", "Show recent autonomous thoughts", "cmd_thoughts", "info"),

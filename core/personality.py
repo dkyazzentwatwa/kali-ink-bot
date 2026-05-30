@@ -166,16 +166,6 @@ class Personality:
         self.last_thought_at: Optional[float] = None
         self.battery_level_hint: Optional[str] = None # New field to store battery hint for AI prompt
 
-        # Social stats tracking
-        self.social_stats = {
-            "dreams_posted": 0,
-            "dreams_fished": 0,
-            "telegrams_sent": 0,
-            "telegrams_received": 0,
-            "postcards_sent": 0,
-            "postcards_received": 0,
-        }
-
         # Event callbacks
         self._on_mood_change: List[Callable[[Mood, Mood], None]] = []
         self._on_level_up: List[Callable[[int, int], None]] = []
@@ -363,104 +353,6 @@ class Personality:
 
         if old_mood != self.mood.current:
             self._notify_mood_change(old_mood, self.mood.current)
-
-    def on_social_event(self, event_type: str, metadata: Optional[Dict] = None) -> Optional[int]:
-        """
-        Called on social network events.
-
-        Args:
-            event_type: One of "dream_posted", "dream_received", "telegram_received", "fish_received", "telegram_reply"
-            metadata: Optional metadata (e.g., fish_count)
-
-        Returns:
-            XP awarded (if any)
-        """
-        # Ensure social_stats exists (backwards compatibility)
-        if not hasattr(self, 'social_stats'):
-            self.social_stats = {
-                "dreams_posted": 0,
-                "dreams_fished": 0,
-                "telegrams_sent": 0,
-                "telegrams_received": 0,
-                "postcards_sent": 0,
-                "postcards_received": 0,
-            }
-
-        old_mood = self.mood.current
-        old_level = self.progression.level
-        xp_awarded = 0
-
-        # Award XP based on event type
-        if event_type == "dream_posted":
-            self.social_stats["dreams_posted"] += 1
-            self.mood.set_mood(Mood.GRATEFUL, 0.6)
-            awarded, amount = self.progression.award_xp(
-                XPSource.POST_DREAM,
-                10,
-                metadata={"event": event_type}
-            )
-            if awarded:
-                xp_awarded += amount
-            # Check first dream achievement
-            self.progression.unlock_achievement("first_dream")
-
-        elif event_type == "fish_received":
-            # Award XP per fish
-            fish_count = metadata.get("fish_count", 1) if metadata else 1
-            self.social_stats["dreams_fished"] += fish_count
-            awarded, amount = self.progression.award_xp(
-                XPSource.RECEIVE_FISH,
-                3 * fish_count,
-                metadata={"fish_count": fish_count}
-            )
-            if awarded:
-                xp_awarded += amount
-
-        elif event_type == "telegram_sent":
-            self.social_stats["telegrams_sent"] += 1
-            awarded, amount = self.progression.award_xp(
-                XPSource.SEND_TELEGRAM,
-                8,
-                metadata={"event": event_type}
-            )
-            if awarded:
-                xp_awarded += amount
-            # Check first telegram achievement
-            self.progression.unlock_achievement("first_telegram")
-
-        elif event_type == "telegram_received":
-            self.social_stats["telegrams_received"] += 1
-
-        elif event_type == "telegram_reply":
-            self.social_stats["telegrams_received"] += 1
-            self.mood.set_mood(Mood.EXCITED, 0.8)
-            awarded, amount = self.progression.award_xp(
-                XPSource.RECEIVE_TELEGRAM_REPLY,
-                12,
-                metadata={"event": event_type}
-            )
-            if awarded:
-                xp_awarded += amount
-
-        elif event_type == "postcard_sent":
-            self.social_stats["postcards_sent"] += 1
-
-        elif event_type == "postcard_received":
-            self.social_stats["postcards_received"] += 1
-
-        elif event_type == "dream_received":
-            self.mood.set_mood(Mood.CURIOUS, 0.7)
-        elif event_type == "telegram_received":
-            self.mood.set_mood(Mood.EXCITED, 0.8)
-
-        # Check for level up
-        if self.progression.level > old_level:
-            self._notify_level_up(old_level, self.progression.level)
-
-        if old_mood != self.mood.current:
-            self._notify_mood_change(old_mood, self.mood.current)
-
-        return xp_awarded if xp_awarded > 0 else None
 
     def on_task_event(self, event_type: str, task_data: Optional[Dict] = None) -> Optional[Dict[str, Any]]:
         """

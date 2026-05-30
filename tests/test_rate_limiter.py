@@ -15,10 +15,8 @@ class TestOperationType:
         """Test all expected operation types exist."""
         from core.rate_limiter import OperationType
 
-        assert OperationType.ORACLE_CALL.value == "oracle_calls"
-        assert OperationType.DREAM_POST.value == "dream_posts"
-        assert OperationType.TELEGRAM_SEND.value == "telegram_sends"
-        assert OperationType.POSTCARD_SEND.value == "postcard_sends"
+        assert OperationType.DEAUTH.value == "deauth_frames"
+        assert OperationType.CRACK_JOB.value == "crack_jobs"
         assert OperationType.TOKENS_USED.value == "tokens_used"
 
 
@@ -43,7 +41,7 @@ class TestUsageRecord:
         """Test UsageRecord default values."""
         from core.rate_limiter import UsageRecord, OperationType
 
-        record = UsageRecord(operation=OperationType.ORACLE_CALL)
+        record = UsageRecord(operation=OperationType.DEAUTH)
 
         assert record.count == 0
         assert record.period_seconds == 86400
@@ -52,7 +50,7 @@ class TestUsageRecord:
         """Test that fresh record is not expired."""
         from core.rate_limiter import UsageRecord, OperationType
 
-        record = UsageRecord(operation=OperationType.ORACLE_CALL)
+        record = UsageRecord(operation=OperationType.DEAUTH)
 
         assert record.is_expired() is False
 
@@ -61,7 +59,7 @@ class TestUsageRecord:
         from core.rate_limiter import UsageRecord, OperationType
 
         record = UsageRecord(
-            operation=OperationType.ORACLE_CALL,
+            operation=OperationType.DEAUTH,
             period_start=time.time() - 100000,  # Old
             period_seconds=86400,
         )
@@ -73,7 +71,7 @@ class TestUsageRecord:
         from core.rate_limiter import UsageRecord, OperationType
 
         record = UsageRecord(
-            operation=OperationType.ORACLE_CALL,
+            operation=OperationType.DEAUTH,
             count=50,
             period_start=time.time() - 100000,  # Old
         )
@@ -112,7 +110,7 @@ class TestRateLimiter:
         """Test checking an allowed operation."""
         from core.rate_limiter import OperationType
 
-        allowed, remaining, reset_in = rate_limiter.check(OperationType.ORACLE_CALL)
+        allowed, remaining, reset_in = rate_limiter.check(OperationType.DEAUTH)
 
         assert allowed is True
         assert remaining > 0
@@ -122,14 +120,14 @@ class TestRateLimiter:
         from core.rate_limiter import OperationType
 
         # Check initial
-        allowed1, remaining1, _ = rate_limiter.check(OperationType.ORACLE_CALL)
+        allowed1, remaining1, _ = rate_limiter.check(OperationType.DEAUTH)
         assert allowed1 is True
 
         # Record
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=1)
+        rate_limiter.record(OperationType.DEAUTH, amount=1)
 
         # Check again
-        allowed2, remaining2, _ = rate_limiter.check(OperationType.ORACLE_CALL)
+        allowed2, remaining2, _ = rate_limiter.check(OperationType.DEAUTH)
         assert remaining2 == remaining1 - 1
 
     def test_check_blocked_at_limit(self, rate_limiter):
@@ -137,13 +135,13 @@ class TestRateLimiter:
         from core.rate_limiter import OperationType, RateLimitConfig
 
         # Set a low limit
-        rate_limiter.set_limit(OperationType.DREAM_POST, 2)
+        rate_limiter.set_limit(OperationType.CRACK_JOB, 2)
 
         # Record up to limit
-        rate_limiter.record(OperationType.DREAM_POST, amount=2)
+        rate_limiter.record(OperationType.CRACK_JOB, amount=2)
 
         # Should be blocked
-        allowed, remaining, _ = rate_limiter.check(OperationType.DREAM_POST)
+        allowed, remaining, _ = rate_limiter.check(OperationType.CRACK_JOB)
         assert allowed is False
         assert remaining == 0
 
@@ -151,11 +149,11 @@ class TestRateLimiter:
         """Test getting usage info."""
         from core.rate_limiter import OperationType
 
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=5)
+        rate_limiter.record(OperationType.DEAUTH, amount=5)
 
-        usage = rate_limiter.get_usage(OperationType.ORACLE_CALL)
+        usage = rate_limiter.get_usage(OperationType.DEAUTH)
 
-        assert usage["operation"] == "oracle_calls"
+        assert usage["operation"] == "deauth_frames"
         assert usage["count"] == 5
         assert "limit" in usage
         assert "remaining" in usage
@@ -180,44 +178,44 @@ class TestRateLimiter:
         """Test that costs are tracked for operations with cost."""
         from core.rate_limiter import OperationType
 
-        # Oracle calls have cost
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=10)
+        # Token usage carries a per-token cost
+        rate_limiter.record(OperationType.TOKENS_USED, amount=100)
 
         costs = rate_limiter.get_costs()
 
-        # 10 calls * 0.001 cost per call = 0.01
+        # 100 tokens * 0.00003 cost per token > 0
         assert costs["daily_cost"] > 0
 
     def test_set_limit(self, rate_limiter):
         """Test setting a custom limit."""
         from core.rate_limiter import OperationType
 
-        rate_limiter.set_limit(OperationType.DREAM_POST, 500)
+        rate_limiter.set_limit(OperationType.CRACK_JOB, 500)
 
-        usage = rate_limiter.get_usage(OperationType.DREAM_POST)
+        usage = rate_limiter.get_usage(OperationType.CRACK_JOB)
         assert usage["limit"] == 500
 
     def test_reset_single_operation(self, rate_limiter):
         """Test resetting a single operation counter."""
         from core.rate_limiter import OperationType
 
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=50)
-        rate_limiter.reset(OperationType.ORACLE_CALL)
+        rate_limiter.record(OperationType.DEAUTH, amount=50)
+        rate_limiter.reset(OperationType.DEAUTH)
 
-        usage = rate_limiter.get_usage(OperationType.ORACLE_CALL)
+        usage = rate_limiter.get_usage(OperationType.DEAUTH)
         assert usage["count"] == 0
 
     def test_reset_all_operations(self, rate_limiter):
         """Test resetting all operation counters."""
         from core.rate_limiter import OperationType
 
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=10)
-        rate_limiter.record(OperationType.DREAM_POST, amount=5)
+        rate_limiter.record(OperationType.DEAUTH, amount=10)
+        rate_limiter.record(OperationType.CRACK_JOB, amount=5)
 
         rate_limiter.reset()
 
-        assert rate_limiter.get_usage(OperationType.ORACLE_CALL)["count"] == 0
-        assert rate_limiter.get_usage(OperationType.DREAM_POST)["count"] == 0
+        assert rate_limiter.get_usage(OperationType.DEAUTH)["count"] == 0
+        assert rate_limiter.get_usage(OperationType.CRACK_JOB)["count"] == 0
 
     def test_get_status_summary(self, rate_limiter):
         """Test getting status summary string."""
@@ -233,12 +231,12 @@ class TestRateLimiter:
 
         # First instance
         limiter1 = RateLimiter(data_dir=temp_data_dir)
-        limiter1.record(OperationType.ORACLE_CALL, amount=25)
+        limiter1.record(OperationType.DEAUTH, amount=25)
 
         # Second instance (should load state)
         limiter2 = RateLimiter(data_dir=temp_data_dir)
 
-        usage = limiter2.get_usage(OperationType.ORACLE_CALL)
+        usage = limiter2.get_usage(OperationType.DEAUTH)
         assert usage["count"] == 25
 
 
@@ -251,7 +249,7 @@ class TestThrottleController:
 
         controller = ThrottleController(rate_limiter)
 
-        delay = controller.get_delay(OperationType.ORACLE_CALL)
+        delay = controller.get_delay(OperationType.DEAUTH)
 
         assert delay == 0.0
 
@@ -260,11 +258,11 @@ class TestThrottleController:
         from core.rate_limiter import ThrottleController, OperationType
 
         # Use 75% of limit
-        limit = rate_limiter.limits[OperationType.ORACLE_CALL].limit
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=int(limit * 0.75))
+        limit = rate_limiter.limits[OperationType.DEAUTH].limit
+        rate_limiter.record(OperationType.DEAUTH, amount=int(limit * 0.75))
 
         controller = ThrottleController(rate_limiter)
-        delay = controller.get_delay(OperationType.ORACLE_CALL)
+        delay = controller.get_delay(OperationType.DEAUTH)
 
         assert delay > 0
 
@@ -273,11 +271,11 @@ class TestThrottleController:
         from core.rate_limiter import ThrottleController, OperationType
 
         # Use full limit
-        limit = rate_limiter.limits[OperationType.ORACLE_CALL].limit
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=limit)
+        limit = rate_limiter.limits[OperationType.DEAUTH].limit
+        rate_limiter.record(OperationType.DEAUTH, amount=limit)
 
         controller = ThrottleController(rate_limiter)
-        delay = controller.get_delay(OperationType.ORACLE_CALL)
+        delay = controller.get_delay(OperationType.DEAUTH)
 
         # Should suggest waiting for reset
         assert delay > 0
@@ -288,7 +286,7 @@ class TestThrottleController:
 
         controller = ThrottleController(rate_limiter)
 
-        warning = controller.should_warn(OperationType.ORACLE_CALL)
+        warning = controller.should_warn(OperationType.DEAUTH)
 
         assert warning is None
 
@@ -297,11 +295,11 @@ class TestThrottleController:
         from core.rate_limiter import ThrottleController, OperationType
 
         # Use 80% of limit
-        limit = rate_limiter.limits[OperationType.ORACLE_CALL].limit
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=int(limit * 0.8))
+        limit = rate_limiter.limits[OperationType.DEAUTH].limit
+        rate_limiter.record(OperationType.DEAUTH, amount=int(limit * 0.8))
 
         controller = ThrottleController(rate_limiter)
-        warning = controller.should_warn(OperationType.ORACLE_CALL)
+        warning = controller.should_warn(OperationType.DEAUTH)
 
         assert warning is not None
         assert "remaining" in warning
@@ -310,11 +308,11 @@ class TestThrottleController:
         """Test warning when at limit."""
         from core.rate_limiter import ThrottleController, OperationType
 
-        limit = rate_limiter.limits[OperationType.ORACLE_CALL].limit
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=limit)
+        limit = rate_limiter.limits[OperationType.DEAUTH].limit
+        rate_limiter.record(OperationType.DEAUTH, amount=limit)
 
         controller = ThrottleController(rate_limiter)
-        warning = controller.should_warn(OperationType.ORACLE_CALL)
+        warning = controller.should_warn(OperationType.DEAUTH)
 
         assert warning is not None
         assert "Limit reached" in warning
@@ -330,7 +328,7 @@ class TestThrottleControllerAsync:
 
         controller = ThrottleController(rate_limiter)
 
-        can_proceed = await controller.wait_if_needed(OperationType.ORACLE_CALL)
+        can_proceed = await controller.wait_if_needed(OperationType.DEAUTH)
 
         assert can_proceed is True
 
@@ -340,12 +338,12 @@ class TestThrottleControllerAsync:
         from core.rate_limiter import ThrottleController, OperationType
 
         # Set very short period and use up limit
-        rate_limiter.set_limit(OperationType.ORACLE_CALL, 1)
-        rate_limiter.record(OperationType.ORACLE_CALL, amount=1)
+        rate_limiter.set_limit(OperationType.DEAUTH, 1)
+        rate_limiter.record(OperationType.DEAUTH, amount=1)
 
         controller = ThrottleController(rate_limiter)
 
         # Should return False (blocked) since reset time > 60s
-        can_proceed = await controller.wait_if_needed(OperationType.ORACLE_CALL)
+        can_proceed = await controller.wait_if_needed(OperationType.DEAUTH)
 
         assert can_proceed is False

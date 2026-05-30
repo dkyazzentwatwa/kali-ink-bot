@@ -40,7 +40,6 @@ from core.display import DisplayManager
 from core.personality import Personality
 from core.commands import COMMANDS, get_command, get_commands_by_category
 from core.tasks import TaskManager, Task, TaskStatus, Priority
-from core.crypto import Identity
 from core.memory import MemoryStore
 from core.focus import FocusManager
 from core.kali_tools import KaliToolManager
@@ -114,7 +113,6 @@ class WebChatMode:
         memory_store: Optional[MemoryStore] = None,
         focus_manager: Optional[FocusManager] = None,
         scheduler=None,
-        identity: Optional[Identity] = None,
         config: Optional[Dict] = None,
         host: str = "0.0.0.0",
         port: int = 8081,
@@ -126,7 +124,6 @@ class WebChatMode:
         self.memory_store = memory_store
         self.focus_manager = focus_manager
         self.scheduler = scheduler
-        self.identity = identity
         self.host = host
         self.port = port
 

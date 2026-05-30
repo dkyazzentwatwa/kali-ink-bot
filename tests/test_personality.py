@@ -213,19 +213,6 @@ class TestPersonality:
         personality.on_failure(magnitude=0.5)
         assert personality.mood.current == Mood.BORED
 
-    def test_on_social_event(self, personality):
-        """Test social event effects."""
-        from core.personality import Mood
-
-        personality.on_social_event("dream_received")
-        assert personality.mood.current == Mood.CURIOUS
-
-        personality.on_social_event("telegram_received")
-        assert personality.mood.current == Mood.EXCITED
-
-        personality.on_social_event("dream_posted")
-        assert personality.mood.current == Mood.GRATEFUL
-
     def test_face_property(self, personality):
         """Test getting current face expression."""
         from core.personality import Mood

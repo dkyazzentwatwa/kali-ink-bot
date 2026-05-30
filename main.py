@@ -35,7 +35,6 @@ import yaml
 from dotenv import load_dotenv
 
 from core.brain import Brain
-from core.crypto import Identity
 from core.display import DisplayManager
 from core.mcp_client import MCPClientManager
 from core.personality import Personality, PersonalityTraits
@@ -167,7 +166,6 @@ class Inkling:
         self._running = False
 
         # Core components (initialized in setup)
-        self.identity: Optional[Identity] = None
         self.display: Optional[DisplayManager] = None
         self.personality: Optional[Personality] = None
         self.brain: Optional[Brain] = None
@@ -182,13 +180,6 @@ class Inkling:
     async def setup(self) -> None:
         """Initialize all components."""
         print("Initializing Inkling...")
-
-        # Identity/DNA
-        print("  - Loading identity...")
-        self.identity = Identity()
-        self.identity.initialize()
-        print(f"    Public key: {self.identity.public_key_hex[:16]}...")
-        print(f"    Hardware hash: {self.identity.hardware_hash[:16]}...")
 
         # Personality (create first so display can reference it)
         print("  - Creating personality...")
@@ -494,7 +485,6 @@ class Inkling:
                     scheduler=self.scheduler,
                     memory_store=self.memory_store,
                     focus_manager=self.focus_manager,
-                    identity=self.identity,
                     config=self.config,
                     port=port,
                 )
@@ -541,21 +531,18 @@ class Inkling:
                 "text": "Wow, that's amazing!",
                 "mood": "Excited",
                 "chat_count": 12,
-                "dream_count": 3,
             },
             {
                 "face": "thinking",
                 "text": "Let me think about that...",
                 "mood": "Thinking",
                 "chat_count": 42,
-                "telegram_count": 2,
             },
             {
                 "face": "cool",
                 "text": "Everything is under control.",
                 "mood": "Cool",
                 "chat_count": 100,
-                "friend_nearby": True,
             },
             {
                 "face": "sleepy",
@@ -566,13 +553,8 @@ class Inkling:
         ]
 
         for state in demo_states:
-            # Update social stats for demo
-            self.display.set_social_stats(
-                chat_count=state.get("chat_count", 0),
-                dream_count=state.get("dream_count", 0),
-                telegram_count=state.get("telegram_count", 0),
-                friend_nearby=state.get("friend_nearby", False),
-            )
+            # Update lifetime chat counter for demo
+            self.display.set_social_stats(chat_count=state.get("chat_count", 0))
 
             await self.display.update(
                 face=state["face"],

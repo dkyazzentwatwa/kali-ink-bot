@@ -285,30 +285,9 @@ class TestHeartbeatBehaviors:
         assert isinstance(result, str)
 
     @pytest.mark.asyncio
-    async def test_curious_browse_no_api(self, heartbeat):
-        """Test curious browse with no API returns None."""
-        result = await heartbeat._behavior_curious_browse()
-
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_check_telegrams_no_api(self, heartbeat):
-        """Test telegram check with no API returns None."""
-        result = await heartbeat._behavior_check_telegrams()
-
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_prune_memories_no_memory(self, heartbeat):
         """Test memory prune with no memory store."""
         result = await heartbeat._behavior_prune_memories()
-
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_sync_queue_no_api(self, heartbeat):
-        """Test queue sync with no API returns None."""
-        result = await heartbeat._behavior_sync_queue()
 
         assert result is None
 

@@ -15,11 +15,9 @@ from enum import Enum
 
 class OperationType(Enum):
     """Types of operations that can be rate limited."""
-    ORACLE_CALL = "oracle_calls"
-    DREAM_POST = "dream_posts"
-    TELEGRAM_SEND = "telegram_sends"
-    POSTCARD_SEND = "postcard_sends"
-    TOKENS_USED = "tokens_used"
+    TOKENS_USED = "tokens_used"      # AI token budget
+    DEAUTH = "deauth_frames"         # Active deauth bursts (offense throttle)
+    CRACK_JOB = "crack_jobs"         # Offline handshake/PMKID cracking jobs
 
 
 @dataclass
@@ -32,11 +30,9 @@ class RateLimitConfig:
 
 # Default rate limits
 DEFAULT_LIMITS: Dict[OperationType, RateLimitConfig] = {
-    OperationType.ORACLE_CALL: RateLimitConfig(limit=100, cost=0.001),
-    OperationType.DREAM_POST: RateLimitConfig(limit=20, cost=0.0),
-    OperationType.TELEGRAM_SEND: RateLimitConfig(limit=50, cost=0.0),
-    OperationType.POSTCARD_SEND: RateLimitConfig(limit=10, cost=0.0),
     OperationType.TOKENS_USED: RateLimitConfig(limit=10000, cost=0.00003),  # Per token
+    OperationType.DEAUTH: RateLimitConfig(limit=200, period_seconds=3600, cost=0.0),
+    OperationType.CRACK_JOB: RateLimitConfig(limit=20, period_seconds=3600, cost=0.0),
 }
 
 
@@ -276,13 +272,11 @@ class RateLimiter:
 
     def get_status_summary(self) -> str:
         """Get a short status summary for display."""
-        oracle = self.get_usage(OperationType.ORACLE_CALL)
         tokens = self.get_usage(OperationType.TOKENS_USED)
         costs = self.get_costs()
 
         return (
-            f"AI: {oracle['remaining']}/{oracle['limit']} | "
-            f"Tokens: {tokens['remaining']}/{tokens['limit']} | "
+            f"AI: Tokens: {tokens['remaining']}/{tokens['limit']}/day | "
             f"${costs['daily_cost']:.3f}/day"
         )
 
